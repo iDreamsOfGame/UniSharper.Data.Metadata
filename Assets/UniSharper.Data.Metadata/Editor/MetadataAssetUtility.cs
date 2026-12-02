@@ -151,7 +151,9 @@ namespace UniSharperEditor.Data.Metadata
                     }
                     InternalEditorUtility.ClearProgressBar();
                 }
-
+                
+                CompilationPipeline.compilationFinished += MetadataImporter.OnEntityScriptsCompilationFinished;
+                
                 if (isCleanBuild)
                 {
                     CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);

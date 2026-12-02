@@ -5,7 +5,7 @@ using System;
 using System.IO;
 using UniSharperEditor.Extensions;
 using UnityEditor;
-using UnityEditor.Callbacks;
+using UnityEditor.Compilation;
 using UnityEngine;
 
 namespace UniSharperEditor.Data.Metadata
@@ -63,10 +63,11 @@ namespace UniSharperEditor.Data.Metadata
         {
             this.settings = settings;
         }
-
-        [DidReloadScripts]
-        private static void OnScriptsReloaded()
+        
+        internal static void OnEntityScriptsCompilationFinished(object context)
         {
+            CompilationPipeline.compilationFinished -= OnEntityScriptsCompilationFinished;
+            
             if (!ScriptsGenerated)
                 return;
 
