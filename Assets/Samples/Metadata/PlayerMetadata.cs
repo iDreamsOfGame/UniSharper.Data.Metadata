@@ -47,5 +47,15 @@ namespace UniSharper.Data.Metadata.Samples
 		/// Name
 		/// </summary>
 		public string Name { get; set; }
+
+		/// <summary>
+		/// Age
+		/// </summary>
+		public ushort Age { get; set; }
+
+		/// <summary>
+		/// Gender
+		/// </summary>
+		public byte Gender { get; set; }
 	}
 }

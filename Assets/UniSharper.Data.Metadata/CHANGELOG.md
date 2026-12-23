@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [4.0.0] - 2026-12-23
+
+### ⚠️ BREAKING CHANGES
+
+- Refactor architecture to multi-module for independent module management.
+
+
+
+### Changed
+
+- Dependency package **io.github.idreamsofgame.resharp.data.iboxdb** has been upgraded to **3.1.0**.
+
+
+
 ## [3.7.1] - 2026-12-02
 
 ### Fixed
@@ -34,17 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.3] - 2026-11-11
 
-- ### Changed
+### Changed
 
-  - Call method **CompilationPipeline.RequestScriptCompilation** after metadata entity scripts generated.
+- Call method **CompilationPipeline.RequestScriptCompilation** after metadata entity scripts generated.
 
 
 
 ## [3.5.2] - 2026-11-09
 
-- ### Changed
+### Changed
 
-  - Dependency package **io.github.idreamsofgame.unisharper.core** has been upgraded to **2.0.9**.
+- Dependency package **io.github.idreamsofgame.unisharper.core** has been upgraded to **2.0.9**.
 
 
 

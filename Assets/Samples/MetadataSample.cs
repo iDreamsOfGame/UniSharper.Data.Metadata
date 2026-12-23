@@ -41,6 +41,7 @@ namespace UniSharper.Data.Metadata.Samples
             AddGenericTypeSampleMetadataItems(2L);
             AddUnityTypeSampleMetadataItems(1L);
             AddUnityTypeSampleMetadataItems(2L);
+            AddPlayerMetadataItems();
             AddLongFilenameDataImportTestMetadataItems();
         }
         
@@ -49,7 +50,7 @@ namespace UniSharper.Data.Metadata.Samples
             MetadataManager.Dispose();
         }
 
-        private void LoadMetadataAsset<T>() where T : MetadataEntity
+        private static void LoadMetadataAsset<T>() where T : MetadataEntity
         {
             var binAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(PlayerPath.GetAssetPath($"Metadata/Data/{typeof(T).Name}{FileExtensions.DatabaseFile}{FileExtensions.UnityBinaryAssetFile}"));
             MetadataManager.LoadEntityDatabase<T>(binAsset.bytes);
@@ -69,20 +70,20 @@ namespace UniSharper.Data.Metadata.Samples
 
             stopwatch.Reset();
             stopwatch.Start();
-            count = MetadataManager.Count<PlayerMetadata>("Id", 3815L);
+            count = MetadataManager.Count<PlayerMetadata>("Id", 10L);
             stopwatch.Stop();
             Debug.Log($"<color=#FF00FF>count={count}, time cost: {stopwatch.ElapsedMilliseconds} ms</color>");
 
             stopwatch.Reset();
             stopwatch.Start();
-            count = MetadataManager.CountByQuery<PlayerMetadata>("Id == ? & Name == ?", 3048L, "Solitario");
+            count = MetadataManager.CountByQuery<PlayerMetadata>("Id == ? & Name == ?", 17L, "Martyn");
             stopwatch.Stop();
             Debug.Log($"<color=#FF00FF>count={count}, time cost: {stopwatch.ElapsedMilliseconds} ms</color>");
             
             var query = new Dictionary<string, object>
             {
-                { "Id", 3056L },
-                { "Name", "Lolo" }
+                { "Id", 16L },
+                { "Name", "wasting" }
             };
             stopwatch.Reset();
             stopwatch.Start();
@@ -119,6 +120,19 @@ namespace UniSharper.Data.Metadata.Samples
             AddPropertyItem(nameof(metadata.SingleArraySample), ToString(metadata.SingleArraySample));
             AddPropertyItem(nameof(metadata.DoubleArraySample), ToString(metadata.DoubleArraySample));
             AddPropertyItem(nameof(metadata.DecimalArraySample), ToString(metadata.DecimalArraySample));
+        }
+
+        private void AddPlayerMetadataItems()
+        {
+            AddTitleItem("Player, Id=1");
+            
+            var metadata = MetadataManager.GetEntity<PlayerMetadata>(1L);
+            
+            AddPropertyItem(nameof(metadata.Name), metadata.Name);
+            AddPropertyItem(nameof(metadata.Age), metadata.Age);
+            AddPropertyItem(nameof(metadata.Badge), metadata.Badge);
+            // AddPropertyItem(nameof(metadata.Gender), metadata.Gender);
+            
         }
 
         private void AddUnityTypeSampleMetadataItems(long key)

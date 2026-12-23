@@ -60,6 +60,9 @@ sysinfo.txt
 crashlytics-build.properties
 
 .idea
+.trae
+.zwork
+.zcode
 Assets/Plugins
 Assets/Plugins.meta
 
