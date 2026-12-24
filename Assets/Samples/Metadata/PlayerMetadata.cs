@@ -52,10 +52,5 @@ namespace UniSharper.Data.Metadata.Samples
 		/// Age
 		/// </summary>
 		public ushort Age { get; set; }
-
-		/// <summary>
-		/// Gender
-		/// </summary>
-		public byte Gender { get; set; }
 	}
 }

@@ -6,17 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
-## [4.0.0] - 2026-12-23
-
-### ⚠️ BREAKING CHANGES
-
-- Refactor architecture to multi-module for independent module management.
-
-
+## [3.7.2] - 2026-12-23
 
 ### Changed
 
 - Dependency package **io.github.idreamsofgame.resharp.data.iboxdb** has been upgraded to **3.1.0**.
+
+
+
+### Fixed
+
+- Fixed incremental build occasionally missing new data because the database generation callback ran in the old AppDomain with stale entity types; entity script generation now detects unchanged scripts, and pending builds continue after domain reload via `[DidReloadScripts]`.
 
 
 

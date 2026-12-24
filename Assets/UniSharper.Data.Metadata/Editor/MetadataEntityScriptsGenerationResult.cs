@@ -1,0 +1,28 @@
+namespace UniSharperEditor.Data.Metadata
+{
+    /// <summary>
+    /// The result of generating metadata entity scripts.
+    /// </summary>
+    internal enum MetadataEntityScriptsGenerationResult
+    {
+        /// <summary>
+        /// No metadata entity script needs to be generated.
+        /// </summary>
+        NothingChanged,
+
+        /// <summary>
+        /// Metadata entity scripts need to be processed, but the generated script contents are the same as the existing files.
+        /// </summary>
+        Unchanged,
+
+        /// <summary>
+        /// At least one metadata entity script was generated with changed content.
+        /// </summary>
+        Generated,
+
+        /// <summary>
+        /// Failed to generate metadata entity scripts.
+        /// </summary>
+        Failed
+    }
+}

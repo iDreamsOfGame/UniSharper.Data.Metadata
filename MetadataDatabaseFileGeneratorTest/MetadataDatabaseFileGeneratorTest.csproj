@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>MetadataDatabaseFileGeneratorTest</AssemblyName>
     <RootNamespace>MetadataDatabaseFileGeneratorTest</RootNamespace>
     <Nullable>disable</Nullable>
@@ -34,19 +34,19 @@
       <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\com.github.miloszkrajewski.k4os.compression.lz4%401.3.8-beta.6\Plugins\K4os.Compression.LZ4.dll</HintPath>
     </Reference>
     <Reference Include="ReSharp.Core">
-      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.core%402.0.5\Plugins\ReSharp.Core.dll</HintPath>
+      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.core@2.3.0\Plugins\netstandard2.1\ReSharp.Core.dll</HintPath>
     </Reference>
     <Reference Include="ReSharp.Extensions">
-      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.core%402.0.5\Plugins\ReSharp.Extensions.dll</HintPath>
+      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.core@2.3.0\Plugins\netstandard2.1\ReSharp.Extensions.dll</HintPath>
     </Reference>
     <Reference Include="ReSharp.Security.Cryptography">
       <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.security.cryptography@1.2.0\Plugins\ReSharp.Security.Cryptography.dll</HintPath>
     </Reference>
     <Reference Include="ReSharp.Data.iBoxDB">
-      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.data.iboxdb%403.0.0\Plugins\ReSharp.Data.iBoxDB.dll</HintPath>
+      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.data.iboxdb@3.1.0\Plugins\netstandard2.0\ReSharp.Data.iBoxDB.dll</HintPath>
     </Reference>
     <Reference Include="iBoxDB.NET2">
-      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.data.iboxdb%403.0.0\Plugins\iBoxDB.NET2.dll</HintPath>
+      <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\io.github.idreamsofgame.resharp.data.iboxdb@3.1.0\Plugins\netstandard2.0\iBoxDB.NET2.dll</HintPath>
     </Reference>
     <Reference Include="ExcelDataReader">
       <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\com.github.exceldatareader.exceldatareader%403.6.0\Plugins\Editor\ExcelDataReader.dll</HintPath>
@@ -58,11 +58,11 @@
       <HintPath>$(MSBuildThisFileDirectory)..\Library\PackageCache\org.nuget.bouncycastle.cryptography%402.6.2\lib\netstandard2.0\BouncyCastle.Cryptography.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.SharedInternalsModule">
-      <HintPath>lib/UnityEngine.SharedInternalsModule.dll</HintPath>
+      <HintPath>libs/UnityEngine.SharedInternalsModule.dll</HintPath>
       <Private>true</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>lib/UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>libs/UnityEngine.CoreModule.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>

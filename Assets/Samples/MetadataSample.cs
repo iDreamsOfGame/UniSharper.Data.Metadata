@@ -132,7 +132,6 @@ namespace UniSharper.Data.Metadata.Samples
             AddPropertyItem(nameof(metadata.Age), metadata.Age);
             AddPropertyItem(nameof(metadata.Badge), metadata.Badge);
             // AddPropertyItem(nameof(metadata.Gender), metadata.Gender);
-            
         }
 
         private void AddUnityTypeSampleMetadataItems(long key)

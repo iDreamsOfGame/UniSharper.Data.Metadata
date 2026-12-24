@@ -17,7 +17,6 @@ using UniSharper;
 using UniSharper.Data.Metadata;
 using UniSharper.Data.Metadata.Providers;
 using UnityEditor;
-using UnityEditor.Compilation;
 
 // ReSharper disable RedundantArgumentDefaultValue
 
@@ -25,6 +24,27 @@ namespace UniSharperEditor.Data.Metadata
 {
     internal static class MetadataAssetUtility
     {
+        /// <summary>
+        /// The generation result of a single metadata entity script.
+        /// </summary>
+        private enum EntityScriptGenerationResult
+        {
+            /// <summary>
+            /// The generated script content is the same as the existing script file.
+            /// </summary>
+            Unchanged,
+
+            /// <summary>
+            /// The script file has been written with the newly generated content.
+            /// </summary>
+            Generated,
+
+            /// <summary>
+            /// Failed to generate the script content or write the script file.
+            /// </summary>
+            Failed
+        }
+        
         private const string UnityPackageName = "io.github.idreamsofgame.unisharper.data.metadata";
 
         private const string DatabaseAssetFileExtension = FileExtensions.DatabaseFile + FileExtensions.UnityBinaryAssetFile;
@@ -112,9 +132,8 @@ namespace UniSharperEditor.Data.Metadata
             return result;
         }
 
-        internal static bool GenerateMetadataEntityScripts(bool isCleanBuild = true)
+        internal static MetadataEntityScriptsGenerationResult GenerateMetadataEntityScripts(bool isCleanBuild = true)
         {
-            var generated = false;
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateEntityScriptsStoreFolder(settings);
 
@@ -122,50 +141,45 @@ namespace UniSharperEditor.Data.Metadata
             {
                 if (EditorUtility.DisplayDialog("Error", "'Excel Workbook Files Folder Path' is not valid path!", "OK"))
                     InternalEditorUtility.ClearProgressBar();
+                return MetadataEntityScriptsGenerationResult.NothingChanged;
             }
-            else
+
+            FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
+
+            // Try to delete redundant entity scripts.
+            TryDeleteMetadataEntityScripts(settings, deletedExcelFiles);
+
+            var result = MetadataEntityScriptsGenerationResult.NothingChanged;
+            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
+            foreach (var group in groups)
             {
-                FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
+                if (!isCleanBuild && !group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
+                    continue;
 
-                // Try to delete redundant entity scripts.
-                TryDeleteMetadataEntityScripts(settings, deletedExcelFiles);
+                if (result == MetadataEntityScriptsGenerationResult.NothingChanged)
+                    result = MetadataEntityScriptsGenerationResult.Unchanged;
 
-                var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
-                foreach (var group in groups)
+                var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}... {group.Index + 1}/{groups.Count}";
+                var progress = (float)(group.Index + 1) / groups.Count;
+                EditorUtility.DisplayProgressBar("Hold on...", info, progress);
+                var rawInfoList = CreateMetadataEntityRawInfoList(settings.CreateExcelDataParseOptions(), group.StructureFileName, group.Tables);
+                var generationResult = GenerateMetadataEntityScript(settings, group.EntityName, rawInfoList);
+                if (generationResult == EntityScriptGenerationResult.Generated)
                 {
-                    if (!isCleanBuild && !group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
-                        continue;
-
-                    var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}... {group.Index + 1}/{groups.Count}";
-                    var progress = (float)(group.Index + 1) / groups.Count;
-                    EditorUtility.DisplayProgressBar("Hold on...", info, progress);
-                    var rawInfoList = CreateMetadataEntityRawInfoList(settings.CreateExcelDataParseOptions(), group.StructureFileName, group.Tables);
-                    var success = GenerateMetadataEntityScript(settings, group.EntityName, rawInfoList);
-                    if (success)
-                    {
-                        generated = true;
-                    }
-                    else
-                    {
-                        Debugger.LogError($"Generate metadata entity script failed: {group.EntityName}{FileExtensions.CSharpScriptFile}");
-                    }
+                    result = MetadataEntityScriptsGenerationResult.Generated;
+                }
+                else if (generationResult == EntityScriptGenerationResult.Failed)
+                {
+                    Debugger.LogError($"Generate metadata entity script failed: {group.EntityName}{FileExtensions.CSharpScriptFile}");
+                    result = MetadataEntityScriptsGenerationResult.Failed;
                     InternalEditorUtility.ClearProgressBar();
+                    break;
                 }
-                
-                CompilationPipeline.compilationFinished += MetadataImporter.OnEntityScriptsCompilationFinished;
-                
-                if (isCleanBuild)
-                {
-                    CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
-                }
-                else
-                {
-                    CompilationPipeline.RequestScriptCompilation();
-                }
+                InternalEditorUtility.ClearProgressBar();
             }
 
             InternalEditorUtility.ClearProgressBar();
-            return generated;
+            return result;
         }
 
         internal static void SaveExcelWorkbookFilesSnapshot()
@@ -504,19 +518,6 @@ namespace UniSharperEditor.Data.Metadata
             File.WriteAllBytes(filePath, bufferData);
         }
 
-        internal sealed class ExcelFileGroup
-        {
-            public string EntityName { get; set; }
-
-            public string StructureFileName { get; set; }
-
-            public int Index { get; set; }
-
-            public List<string> FileNames { get; } = new List<string>();
-
-            public List<DataTable> Tables { get; } = new List<DataTable>();
-        }
-
         private static string GetEntityName(string fileNameWithoutExtension) => fileNameWithoutExtension.Split('-')[0].Trim().ToTitleCase();
 
         private static HashSet<string> GetEntityNamesOfExcelFiles()
@@ -552,9 +553,8 @@ namespace UniSharperEditor.Data.Metadata
             excelFilePaths.CopyTo(paths, 0);
             Array.Sort(paths, StringComparer.Ordinal);
 
-            for (var i = 0; i < paths.Length; i++)
+            foreach (var path in paths)
             {
-                var path = paths[i];
                 var fileName = Path.GetFileName(path);
 
                 try
@@ -711,7 +711,7 @@ namespace UniSharperEditor.Data.Metadata
             return stringBuilder.ToString();
         }
 
-        private static bool GenerateMetadataEntityScript(MetadataAssetSettings settings, string entityScriptName, List<EntityPropertyRawInfo> rawInfoList)
+        private static EntityScriptGenerationResult GenerateMetadataEntityScript(MetadataAssetSettings settings, string entityScriptName, List<EntityPropertyRawInfo> rawInfoList)
         {
             try
             {
@@ -741,15 +741,18 @@ namespace UniSharperEditor.Data.Metadata
                 scriptTextContent = scriptTextContent.Replace(ScriptTemplate.Placeholders.Properties, GenerateEntityScriptPropertiesString(rawInfoList));
 
                 var scriptFilePath = EditorPath.GetFullPath(settings.EntityScriptsStorePath, $"{entityScriptName}{FileExtensions.CSharpScriptFile}");
+                if (File.Exists(scriptFilePath) && string.Equals(File.ReadAllText(scriptFilePath), scriptTextContent, StringComparison.Ordinal))
+                    return EntityScriptGenerationResult.Unchanged;
+
                 var scriptAssetPath = EditorPath.GetAssetPath(scriptFilePath);
                 File.WriteAllText(scriptFilePath, scriptTextContent, new UTF8Encoding(true));
                 AssetDatabase.ImportAsset(scriptAssetPath);
-                return true;
+                return EntityScriptGenerationResult.Generated;
             }
             catch (Exception exception)
             {
                 Debugger.LogError(exception.ToString());
-                return false;
+                return EntityScriptGenerationResult.Failed;
             }
         }
 
