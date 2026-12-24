@@ -159,7 +159,8 @@ namespace UniSharperEditor.Data.Metadata
                 MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
                 SetStatus("Build success!", MessageType.Info);
 
-                if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated)
+                if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated
+                    || scriptsResult == MetadataEntityScriptsGenerationResult.RedundantFilesRemoved)
                 {
                     if (isCleanBuild)
                         CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);

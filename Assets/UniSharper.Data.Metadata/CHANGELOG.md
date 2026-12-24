@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.1] - 2026-12-24
+
+### Fixed
+
+- Fixed the **Remove Redundant Files** feature failing to delete redundant entity scripts and database files when the Excel workbook snapshot was out of sync with the disk; redundant files are now detected by scanning existing entity scripts and database files against the remaining Excel workbooks, and the importer continues script compilation and database generation after removal.
+- Fixed exceptions when the Excel workbook files folder is missing, and downgraded the "No excel files found" message to a warning.
+
+
+
 ## [3.8.0] - 2026-12-24
 
 ### Changed

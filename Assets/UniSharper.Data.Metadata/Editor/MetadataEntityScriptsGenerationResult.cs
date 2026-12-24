@@ -24,6 +24,11 @@ namespace UniSharperEditor.Data.Metadata
         Generated,
 
         /// <summary>
+        /// Redundant metadata entity scripts were removed.
+        /// </summary>
+        RedundantFilesRemoved,
+
+        /// <summary>
         /// Failed to generate metadata entity scripts.
         /// </summary>
         Failed,

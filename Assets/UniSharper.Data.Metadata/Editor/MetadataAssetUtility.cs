@@ -95,21 +95,28 @@ namespace UniSharperEditor.Data.Metadata
 
         internal static bool CreateMetadataDatabaseFiles(Action<string, float> onProgress = null)
         {
-            var result = false;
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateMetadataPersistentStoreFolder(settings);
             DeleteTempDbFiles();
 
-            FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
-
-            // Try to delete redundant metadata database file.
-            TryDeleteMetadataDatabaseFiles(settings, deletedExcelFiles);
-
-            var dbFolderPath = EditorPath.GetFullPath(settings.MetadataPersistentStorePath);
-            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath, onProgress);
-            if (groups.Count == 0)
+            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
+            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
                 return false;
 
+            FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
+
+            // Try to delete redundant metadata database files.
+            TryDeleteMetadataDatabaseFiles(settings);
+
+            var dbFolderPath = EditorPath.GetFullPath(settings.MetadataPersistentStorePath);
+            var groups = LoadExcelFileGroups(excelFilesFolderPath, onProgress);
+            if (groups.Count == 0)
+            {
+                AssetDatabase.Refresh();
+                return true;
+            }
+
+            var result = false;
             var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
             foreach (var group in groups)
             {
@@ -121,7 +128,7 @@ namespace UniSharperEditor.Data.Metadata
                 var rawInfoList = CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables);
                 var entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
                 var entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
-                var updateDatabaseFile = group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName));
+                var updateDatabaseFile = IsGroupDirty(group, addedExcelFiles, updatedExcelFiles, deletedExcelFiles);
                 InsertEntityData(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile);
                 result = true;
             }
@@ -140,19 +147,25 @@ namespace UniSharperEditor.Data.Metadata
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateEntityScriptsStoreFolder(settings);
 
-            if (string.IsNullOrEmpty(MetadataAssetSettings.ExcelWorkbookFilesFolderPath))
+            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
+            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
                 return MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath;
 
             FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
 
-            // Try to delete redundant entity scripts.
-            TryDeleteMetadataEntityScripts(settings, deletedExcelFiles);
+            // Try to delete redundant entity scripts and database files.
+            var removedScripts = TryDeleteMetadataEntityScripts(settings);
+            var removedDatabaseFiles = TryDeleteMetadataDatabaseFiles(settings);
 
-            var result = MetadataEntityScriptsGenerationResult.NothingChanged;
-            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath, onProgress);
+            var result = removedScripts
+                ? MetadataEntityScriptsGenerationResult.RedundantFilesRemoved
+                : removedDatabaseFiles || deletedExcelFiles.Count > 0
+                    ? MetadataEntityScriptsGenerationResult.Unchanged
+                    : MetadataEntityScriptsGenerationResult.NothingChanged;
+            var groups = LoadExcelFileGroups(excelFilesFolderPath, onProgress);
             foreach (var group in groups)
             {
-                if (!isCleanBuild && !group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
+                if (!isCleanBuild && !IsGroupDirty(group, addedExcelFiles, updatedExcelFiles, deletedExcelFiles))
                     continue;
 
                 if (result == MetadataEntityScriptsGenerationResult.NothingChanged)
@@ -180,10 +193,11 @@ namespace UniSharperEditor.Data.Metadata
 
         internal static void SaveExcelWorkbookFilesSnapshot()
         {
-            var paths = FileUtility.GetExcelFilePathCollection(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
-            if (paths.Length == 0)
+            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
+            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
                 return;
 
+            var paths = FileUtility.GetExcelFilePathCollection(excelFilesFolderPath);
             var snapshot = new Dictionary<string, ExcelFileMetadata>();
             foreach (var path in paths)
             {
@@ -209,8 +223,12 @@ namespace UniSharperEditor.Data.Metadata
             updatedExcelFiles = new List<string>();
             deletedExcelFiles = new List<string>();
 
+            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
+            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
+                return;
+
             var oldSnapshot = ExcelFilesSnapshot.Load();
-            var paths = FileUtility.GetExcelFilePathCollection(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
+            var paths = FileUtility.GetExcelFilePathCollection(excelFilesFolderPath);
             if (paths.Length == 0)
             {
                 if (oldSnapshot.Count > 0)
@@ -616,16 +634,28 @@ namespace UniSharperEditor.Data.Metadata
 
         private static string GetEntityName(string fileNameWithoutExtension) => fileNameWithoutExtension.Split('-')[0].Trim().ToTitleCase();
 
-        private static HashSet<string> GetEntityNamesOfExcelFiles()
+        private static bool TryGetEntityNamesOfExcelFiles(out HashSet<string> entityNames)
         {
-            var entityNames = new HashSet<string>();
-            var paths = FileUtility.GetExcelFilePathCollection(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
+            entityNames = new HashSet<string>();
+            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
+            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
+                return false;
+
+            var paths = FileUtility.GetExcelFilePathCollection(excelFilesFolderPath);
             foreach (var path in paths)
             {
                 entityNames.Add(GetEntityName(Path.GetFileNameWithoutExtension(path)));
             }
 
-            return entityNames;
+            return true;
+        }
+
+        private static bool IsGroupDirty(ExcelFileGroup group, List<string> addedExcelFiles, List<string> updatedExcelFiles, List<string> deletedExcelFiles)
+        {
+            if (group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
+                return true;
+
+            return deletedExcelFiles.Any(fileName => GetEntityName(Path.GetFileNameWithoutExtension(fileName)) == group.EntityName);
         }
 
         internal static List<ExcelFileGroup> LoadExcelFileGroups(string excelFilesFolderPath, Action<string, float> onProgress = null)
@@ -633,7 +663,7 @@ namespace UniSharperEditor.Data.Metadata
             var paths = FileUtility.GetExcelFilePathCollection(excelFilesFolderPath);
             if (paths.Length == 0)
             {
-                Debugger.LogError("No excel files found!");
+                Debugger.LogWarning("No excel files found!");
                 return new List<ExcelFileGroup>();
             }
 
@@ -894,73 +924,144 @@ namespace UniSharperEditor.Data.Metadata
             CopyMetadataDatabaseFile(settings, dbFolderPath, dbLocalAddress, tableName);
         }
 
-        private static void TryDeleteMetadataEntityScripts(MetadataAssetSettings settings, List<string> deletedExcelFiles)
+        private static bool TryDeleteMetadataEntityScripts(MetadataAssetSettings settings)
         {
-            if (settings.ShouldRemoveRedundantFiles && deletedExcelFiles.Count > 0)
+            if (!settings.ShouldRemoveRedundantFiles)
+                return false;
+
+            if (!TryGetEntityNamesOfExcelFiles(out var remainingEntityNames))
+                return false;
+
+            var scriptsFolderPath = EditorPath.GetFullPath(settings.EntityScriptsStorePath);
+            if (string.IsNullOrEmpty(scriptsFolderPath) || !Directory.Exists(scriptsFolderPath))
+                return false;
+
+            var deleted = false;
+            var scriptFilePaths = Directory.GetFiles(scriptsFolderPath, $"*{FileExtensions.CSharpScriptFile}", SearchOption.AllDirectories);
+            foreach (var scriptFilePath in scriptFilePaths)
             {
-                var remainingEntityNames = GetEntityNamesOfExcelFiles();
-                foreach (var deletedExcelFile in deletedExcelFiles)
-                {
-                    var entityName = GetEntityName(Path.GetFileNameWithoutExtension(deletedExcelFile));
-                    if (remainingEntityNames.Contains(entityName))
-                        continue;
+                if (!IsRedundantEntityScript(settings, scriptFilePath, remainingEntityNames))
+                    continue;
 
-                    DeleteMetadataEntityScript(settings, entityName);
-                }
+                if (DeleteAssetFile(scriptFilePath))
+                    deleted = true;
+            }
 
+            if (deleted)
+            {
                 AssetDatabase.Refresh();
                 SceneView.RepaintAll();
             }
+
+            return deleted;
         }
 
-        private static void DeleteMetadataEntityScript(MetadataAssetSettings settings, string entityName)
+        private static bool IsRedundantEntityScript(MetadataAssetSettings settings, string scriptFilePath, HashSet<string> remainingEntityNames)
         {
             try
             {
-                var scriptFilePath = Path.Combine(settings.EntityScriptsStorePath, $"{entityName}{FileExtensions.CSharpScriptFile}");
-                if (AssetDatabase.DeleteAsset(scriptFilePath))
-                    return;
-
-                // Plan B: Try to delete file by using class FileUtil.
-                var scriptMetaFilePath = $"{scriptFilePath}{FileExtensions.UnityMetaFile}";
-                FileUtil.DeleteFileOrDirectory(scriptFilePath);
-                FileUtil.DeleteFileOrDirectory(scriptMetaFilePath);
+                var scriptContent = File.ReadAllText(scriptFilePath);
+                var partialClassNames = GetPartialClassNamesInNamespace(scriptContent, settings.EntityScriptNamespace);
+                return partialClassNames.Count > 0 && partialClassNames.All(className => !remainingEntityNames.Contains(className));
             }
             catch (Exception e)
             {
                 Debugger.LogError(e.ToString());
+                return false;
             }
         }
 
-        private static void TryDeleteMetadataDatabaseFiles(MetadataAssetSettings settings, List<string> deletedExcelFiles)
+        private static List<string> GetPartialClassNamesInNamespace(string scriptContent, string namespaceName)
         {
-            if (settings.ShouldRemoveRedundantFiles && deletedExcelFiles.Count > 0)
-            {
-                var remainingEntityNames = GetEntityNamesOfExcelFiles();
-                foreach (var deletedExcelFile in deletedExcelFiles)
-                {
-                    var entityName = GetEntityName(Path.GetFileNameWithoutExtension(deletedExcelFile));
-                    if (remainingEntityNames.Contains(entityName))
-                        continue;
+            var classNames = new List<string>();
+            if (string.IsNullOrEmpty(scriptContent))
+                return classNames;
 
-                    DeleteMetadataDatabaseFile(settings, entityName);
+            if (!string.IsNullOrEmpty(namespaceName))
+            {
+                var namespacePattern = $@"\bnamespace\s+{Regex.Escape(namespaceName)}\b";
+                if (!Regex.IsMatch(scriptContent, namespacePattern))
+                    return classNames;
+            }
+
+            var matches = Regex.Matches(scriptContent, @"\bpartial\s+class\s+([A-Za-z_][A-Za-z0-9_]*)");
+            foreach (Match match in matches)
+            {
+                if (match.Groups.Count > 1)
+                    classNames.Add(match.Groups[1].Value);
+            }
+
+            return classNames;
+        }
+
+        private static bool TryDeleteMetadataDatabaseFiles(MetadataAssetSettings settings)
+        {
+            if (!settings.ShouldRemoveRedundantFiles)
+                return false;
+
+            if (!TryGetEntityNamesOfExcelFiles(out var remainingEntityNames))
+                return false;
+
+            var databaseFolderPath = EditorPath.GetFullPath(settings.MetadataPersistentStorePath);
+            if (string.IsNullOrEmpty(databaseFolderPath) || !Directory.Exists(databaseFolderPath))
+                return false;
+
+            var deleted = false;
+            var configFileName = $"{nameof(MetadataEntityDBConfig)}{DatabaseAssetFileExtension}";
+            var filePaths = Directory.GetFiles(databaseFolderPath);
+            foreach (var filePath in filePaths)
+            {
+                var fileName = Path.GetFileName(filePath);
+                if (fileName.Equals(configFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (remainingEntityNames.Count == 0 && DeleteAssetFile(filePath))
+                        deleted = true;
+                    continue;
                 }
 
-                AssetDatabase.Refresh();
+                if (!fileName.EndsWith(DatabaseAssetFileExtension, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var entityName = fileName.Substring(0, fileName.Length - DatabaseAssetFileExtension.Length);
+                if (remainingEntityNames.Contains(entityName))
+                    continue;
+
+                if (DeleteAssetFile(filePath))
+                    deleted = true;
             }
+
+            if (deleted)
+                AssetDatabase.Refresh();
+
+            return deleted;
         }
 
-        private static void DeleteMetadataDatabaseFile(MetadataAssetSettings settings, string entityName)
+        private static bool DeleteAssetFile(string filePath)
         {
-            var databaseFilePath = Path.Combine(settings.MetadataPersistentStorePath, $"{entityName}{FileExtensions.DatabaseFile}");
-            if (AssetDatabase.DeleteAsset(databaseFilePath))
-                return;
+            try
+            {
+                if (!File.Exists(filePath))
+                    return false;
 
-            // Plan B: Try to delete file by using class FileUtil.
-            databaseFilePath = $"{databaseFilePath}{FileExtensions.UnityBinaryAssetFile}";
-            var scriptMetaFilePath = $"{databaseFilePath}{FileExtensions.UnityMetaFile}";
-            FileUtil.DeleteFileOrDirectory(databaseFilePath);
-            FileUtil.DeleteFileOrDirectory(scriptMetaFilePath);
+                var assetPath = EditorPath.GetAssetPath(filePath);
+                if (!string.IsNullOrEmpty(assetPath) && AssetDatabase.DeleteAsset(assetPath))
+                    return true;
+
+                // Plan B: Try to delete file by using class FileUtil.
+                var metaFilePath = $"{filePath}{FileExtensions.UnityMetaFile}";
+                FileUtil.DeleteFileOrDirectory(filePath);
+                FileUtil.DeleteFileOrDirectory(metaFilePath);
+                if (!File.Exists(filePath) && !File.Exists(metaFilePath))
+                    return true;
+
+                Debugger.LogError($"Failed to delete redundant file: {filePath}");
+                return false;
+            }
+            catch (Exception e)
+            {
+                Debugger.LogError(e.ToString());
+                return false;
+            }
         }
 
         private static IDatabaseCryptoProvider GetDatabaseCryptoProvider(MetadataAssetSettings settings)
