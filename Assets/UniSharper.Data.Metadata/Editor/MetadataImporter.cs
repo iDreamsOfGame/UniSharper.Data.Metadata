@@ -17,7 +17,21 @@ namespace UniSharperEditor.Data.Metadata
 
         private const int MaxIntValue = 5;
 
+        private const float StatusAreaMinHeight = 96f;
+
         private readonly MetadataAssetSettings settings;
+
+        private readonly EditorWindow window;
+
+        private bool isBuilding;
+
+        private string statusMessage;
+
+        private MessageType statusMessageType;
+
+        private string progressMessage;
+
+        private float progressValue;
 
         private static GUIStyle titleBoxGUIStyle;
 
@@ -48,11 +62,52 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
+        private static GUIStyle statusTitleStyle;
+
+        private static GUIStyle StatusTitleStyle
+        {
+            get
+            {
+                statusTitleStyle ??= new GUIStyle(EditorStyles.label)
+                {
+                    alignment = TextAnchor.MiddleLeft,
+                    margin = new RectOffset(0, 0, 0, 4),
+                    font = EditorStyles.label.font,
+                    fontSize = 14,
+                    richText = true,
+                    normal =
+                    {
+                        textColor = BoxGUIStyle.normal.textColor
+                    }
+                };
+
+                return statusTitleStyle;
+            }
+        }
+
+        private static GUIStyle statusAreaStyle;
+
+        private static GUIStyle StatusAreaStyle
+        {
+            get
+            {
+                statusAreaStyle ??= new GUIStyle(EditorStyles.helpBox)
+                {
+                    padding = new RectOffset(14, 14, 12, 12)
+                };
+
+                return statusAreaStyle;
+            }
+        }
+
         private static readonly GUILayoutOption TitleBoxHeight = GUILayout.Height(30);
 
-        internal MetadataImporter(MetadataAssetSettings settings)
+        private static Color StatusAreaBorderColor => new(35f / 255f, 35f / 255f, 35f / 255f, 1f);
+
+        internal MetadataImporter(MetadataAssetSettings settings, EditorWindow window)
         {
             this.settings = settings;
+            this.window = window;
         }
 
         private static void DrawTitleLabel(string text)
@@ -60,40 +115,49 @@ namespace UniSharperEditor.Data.Metadata
             GUILayout.Box(text, BoxGUIStyle, TitleBoxHeight);
         }
 
-        private static void BuildAssets(bool isCleanBuild = true)
+        private void BuildAssets(bool isCleanBuild = true)
         {
-            if (EditorUtility.scriptCompilationFailed)
+            if (isBuilding)
                 return;
 
+            if (EditorUtility.scriptCompilationFailed)
+            {
+                SetStatus("Script compilation failed, please fix the compilation errors first.", MessageType.Error);
+                return;
+            }
+
             UniEditorUtility.ClearConsole();
+            BeginBuild("Preparing to build metadata assets...");
 
             try
             {
-                var scriptsResult = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild);
+                var scriptsResult = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild, ReportProgress);
                 switch (scriptsResult)
                 {
                     case MetadataEntityScriptsGenerationResult.NothingChanged:
-                        if (EditorUtility.DisplayDialog("Failed", "Nothing changed in Excel workbook files.", "OK"))
-                            InternalEditorUtility.ClearProgressBar();
+                        SetStatus("Nothing changed in Excel workbook files.", MessageType.Warning);
+                        return;
+
+                    case MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath:
+                        SetStatus("'Excel Workbook Files Folder Path' is not valid path!", MessageType.Error);
                         return;
 
                     case MetadataEntityScriptsGenerationResult.Failed:
-                        if (EditorUtility.DisplayDialog("Failed", "Failed to generate metadata entity scripts!", "OK"))
-                            InternalEditorUtility.ClearProgressBar();
+                        SetStatus("Failed to generate metadata entity scripts!", MessageType.Error);
                         return;
                 }
 
                 // Database files are generated from dynamically created entity types, so they do not
                 // need to wait for the generated entity scripts to be compiled.
-                var databaseResult = MetadataAssetUtility.CreateMetadataDatabaseFiles();
+                var databaseResult = MetadataAssetUtility.CreateMetadataDatabaseFiles(ReportProgress);
                 if (!databaseResult)
                 {
-                    EditorUtility.DisplayDialog("Error", "Failed to create metadata database files!", "OK");
+                    SetStatus("Failed to create metadata database files!", MessageType.Error);
                     return;
                 }
 
                 MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
-                EditorUtility.DisplayDialog("Success", "Build success!", "OK");
+                SetStatus("Build success!", MessageType.Info);
 
                 if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated)
                 {
@@ -106,20 +170,60 @@ namespace UniSharperEditor.Data.Metadata
             catch (Exception e)
             {
                 Debugger.LogException(e);
+                SetStatus($"Failed to build metadata assets: {e.Message}", MessageType.Error);
             }
             finally
             {
-                InternalEditorUtility.ClearProgressBar();
+                EndBuild();
             }
         }
 
-        private static void RebuildAssets()
+        private void RebuildAssets()
         {
             // Clear cache.
             MetadataAssetUtility.ClearExcelWorkbookFilesSnapshot();
 
             // Then build assets.
             BuildAssets();
+        }
+
+        private void BeginBuild(string message)
+        {
+            isBuilding = true;
+            statusMessage = string.Empty;
+            progressMessage = message;
+            progressValue = 0f;
+            RepaintWindow();
+        }
+
+        private void EndBuild()
+        {
+            isBuilding = false;
+            progressMessage = string.Empty;
+            progressValue = 0f;
+            RepaintWindow();
+        }
+
+        private void ReportProgress(string message, float progress)
+        {
+            progressMessage = message;
+            progressValue = Mathf.Clamp01(progress);
+            RepaintWindow();
+        }
+
+        private void SetStatus(string message, MessageType messageType)
+        {
+            statusMessage = message;
+            statusMessageType = messageType;
+            RepaintWindow();
+        }
+
+        private void RepaintWindow()
+        {
+            if (window)
+                window.Repaint();
+
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
         }
 
         internal void DrawEditorGUI()
@@ -151,6 +255,11 @@ namespace UniSharperEditor.Data.Metadata
 
                     // Build Assets Button
                     DrawBuildButtons();
+
+                    EditorGUILayout.Space(10);
+
+                    // Operation status and progress
+                    DrawOperationStatus();
                 }
                 EditorGUILayout.EndVertical();
 
@@ -311,21 +420,76 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
-        private static void DrawBuildButtons()
+        private void DrawBuildButtons()
         {
-            EditorGUILayout.BeginHorizontal();
+            using (new EditorGUI.DisabledScope(isBuilding))
             {
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Build Metadata Assets", GUILayout.Width(LabelWidth), GUILayout.Height(25)))
-                    BuildAssets(false);
+                EditorGUILayout.BeginHorizontal();
+                {
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Build Metadata Assets", GUILayout.Width(LabelWidth), GUILayout.Height(25)))
+                        BuildAssets(false);
 
-                GUILayout.Space(10);
+                    GUILayout.Space(10);
 
-                if (GUILayout.Button("Rebuild Metadata Assets", GUILayout.Width(LabelWidth), GUILayout.Height(25)))
-                    RebuildAssets();
-                GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Rebuild Metadata Assets", GUILayout.Width(LabelWidth), GUILayout.Height(25)))
+                        RebuildAssets();
+                    GUILayout.FlexibleSpace();
+                }
+                EditorGUILayout.EndHorizontal();
             }
-            EditorGUILayout.EndHorizontal();
+        }
+
+        private void DrawOperationStatus()
+        {
+            EditorGUILayout.BeginVertical(StatusAreaStyle, GUILayout.MinHeight(StatusAreaMinHeight));
+            {
+                EditorGUILayout.LabelField("Operation Status", StatusTitleStyle);
+                
+                EditorGUILayout.Space(2);
+
+                if (isBuilding)
+                {
+                    var message = string.IsNullOrEmpty(progressMessage) ? "Processing..." : progressMessage;
+                    EditorGUILayout.LabelField(message, EditorStyles.wordWrappedLabel);
+                    var progressRect = GUILayoutUtility.GetRect(18f, 18f, GUILayout.ExpandWidth(true));
+                    EditorGUI.ProgressBar(progressRect, progressValue, $"{Mathf.RoundToInt(progressValue * 100f)}%");
+                }
+                else if (!string.IsNullOrEmpty(statusMessage))
+                {
+                    var statusContent = new GUIContent(statusMessage, GetStatusIcon(statusMessageType));
+                    EditorGUILayout.Space(6);
+                    EditorGUILayout.LabelField(statusContent, EditorStyles.wordWrappedLabel);
+                }
+                else
+                {
+                    var guiContent = new GUIContent("Ready.", GetStatusIcon(MessageType.Info));
+                    EditorGUILayout.Space(6);
+                    EditorGUILayout.LabelField(guiContent, EditorStyles.wordWrappedLabel);
+                }
+            }
+            EditorGUILayout.EndVertical();
+
+            DrawStatusAreaBorder(GUILayoutUtility.GetLastRect());
+        }
+
+        private static Texture GetStatusIcon(MessageType messageType) =>
+            messageType switch
+            {
+                MessageType.Error => EditorGUIUtility.IconContent("console.erroricon").image,
+                MessageType.Warning => EditorGUIUtility.IconContent("console.warnicon").image,
+                MessageType.Info => EditorGUIUtility.IconContent("console.infoicon").image,
+                _ => null
+            };
+
+        private static void DrawStatusAreaBorder(Rect rect)
+        {
+            const float borderWidth = 1f;
+            var borderColor = StatusAreaBorderColor;
+            EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, borderWidth), borderColor);
+            EditorGUI.DrawRect(new Rect(rect.x, rect.yMax - borderWidth, rect.width, borderWidth), borderColor);
+            EditorGUI.DrawRect(new Rect(rect.x, rect.y, borderWidth, rect.height), borderColor);
+            EditorGUI.DrawRect(new Rect(rect.xMax - borderWidth, rect.y, borderWidth, rect.height), borderColor);
         }
     }
 }

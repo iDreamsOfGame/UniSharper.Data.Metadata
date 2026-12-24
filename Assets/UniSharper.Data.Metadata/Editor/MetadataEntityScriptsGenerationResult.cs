@@ -26,6 +26,11 @@ namespace UniSharperEditor.Data.Metadata
         /// <summary>
         /// Failed to generate metadata entity scripts.
         /// </summary>
-        Failed
+        Failed,
+
+        /// <summary>
+        /// The Excel workbook files folder path is not valid.
+        /// </summary>
+        InvalidExcelWorkbookFilesFolderPath
     }
 }

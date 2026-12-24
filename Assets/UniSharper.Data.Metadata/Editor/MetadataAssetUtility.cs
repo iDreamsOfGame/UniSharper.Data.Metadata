@@ -93,7 +93,7 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
-        internal static bool CreateMetadataDatabaseFiles()
+        internal static bool CreateMetadataDatabaseFiles(Action<string, float> onProgress = null)
         {
             var result = false;
             var settings = MetadataAssetSettings.Load(true);
@@ -106,19 +106,16 @@ namespace UniSharperEditor.Data.Metadata
             TryDeleteMetadataDatabaseFiles(settings, deletedExcelFiles);
 
             var dbFolderPath = EditorPath.GetFullPath(settings.MetadataPersistentStorePath);
-            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
+            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath, onProgress);
             if (groups.Count == 0)
-            {
-                InternalEditorUtility.ClearProgressBar();
                 return false;
-            }
 
             var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
             foreach (var group in groups)
             {
                 var info = $"Creating Database File for Entity {group.EntityName}... {group.Index + 1}/{groups.Count}";
                 var progress = (float)(group.Index + 1) / groups.Count;
-                EditorUtility.DisplayProgressBar("Hold on...", info, progress);
+                onProgress?.Invoke(info, progress);
 
                 var options = settings.CreateExcelDataParseOptions();
                 var rawInfoList = CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables);
@@ -127,8 +124,6 @@ namespace UniSharperEditor.Data.Metadata
                 var updateDatabaseFile = group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName));
                 InsertEntityData(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile);
                 result = true;
-
-                InternalEditorUtility.ClearProgressBar();
             }
 
             // Copy MetadataEntityDBConfig database file.
@@ -137,21 +132,16 @@ namespace UniSharperEditor.Data.Metadata
                 CopyMetadataDatabaseFile(settings, dbFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
             }
 
-            InternalEditorUtility.ClearProgressBar();
             return result;
         }
 
-        internal static MetadataEntityScriptsGenerationResult GenerateMetadataEntityScripts(bool isCleanBuild = true)
+        internal static MetadataEntityScriptsGenerationResult GenerateMetadataEntityScripts(bool isCleanBuild = true, Action<string, float> onProgress = null)
         {
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateEntityScriptsStoreFolder(settings);
 
             if (string.IsNullOrEmpty(MetadataAssetSettings.ExcelWorkbookFilesFolderPath))
-            {
-                if (EditorUtility.DisplayDialog("Error", "'Excel Workbook Files Folder Path' is not valid path!", "OK"))
-                    InternalEditorUtility.ClearProgressBar();
-                return MetadataEntityScriptsGenerationResult.NothingChanged;
-            }
+                return MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath;
 
             FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
 
@@ -159,7 +149,7 @@ namespace UniSharperEditor.Data.Metadata
             TryDeleteMetadataEntityScripts(settings, deletedExcelFiles);
 
             var result = MetadataEntityScriptsGenerationResult.NothingChanged;
-            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath);
+            var groups = LoadExcelFileGroups(MetadataAssetSettings.ExcelWorkbookFilesFolderPath, onProgress);
             foreach (var group in groups)
             {
                 if (!isCleanBuild && !group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
@@ -170,7 +160,7 @@ namespace UniSharperEditor.Data.Metadata
 
                 var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}... {group.Index + 1}/{groups.Count}";
                 var progress = (float)(group.Index + 1) / groups.Count;
-                EditorUtility.DisplayProgressBar("Hold on...", info, progress);
+                onProgress?.Invoke(info, progress);
                 var rawInfoList = CreateMetadataEntityRawInfoList(settings.CreateExcelDataParseOptions(), group.StructureFileName, group.Tables);
                 var generationResult = GenerateMetadataEntityScript(settings, group.EntityName, rawInfoList);
                 if (generationResult == EntityScriptGenerationResult.Generated)
@@ -181,13 +171,10 @@ namespace UniSharperEditor.Data.Metadata
                 {
                     Debugger.LogError($"Generate metadata entity script failed: {group.EntityName}{FileExtensions.CSharpScriptFile}");
                     result = MetadataEntityScriptsGenerationResult.Failed;
-                    InternalEditorUtility.ClearProgressBar();
                     break;
                 }
-                InternalEditorUtility.ClearProgressBar();
             }
 
-            InternalEditorUtility.ClearProgressBar();
             return result;
         }
 
@@ -641,7 +628,7 @@ namespace UniSharperEditor.Data.Metadata
             return entityNames;
         }
 
-        internal static List<ExcelFileGroup> LoadExcelFileGroups(string excelFilesFolderPath)
+        internal static List<ExcelFileGroup> LoadExcelFileGroups(string excelFilesFolderPath, Action<string, float> onProgress = null)
         {
             var paths = FileUtility.GetExcelFilePathCollection(excelFilesFolderPath);
             if (paths.Length == 0)
@@ -650,10 +637,10 @@ namespace UniSharperEditor.Data.Metadata
                 return new List<ExcelFileGroup>();
             }
 
-            return LoadExcelFileGroups(paths);
+            return LoadExcelFileGroups(paths, onProgress);
         }
 
-        internal static List<ExcelFileGroup> LoadExcelFileGroups(IList<string> excelFilePaths)
+        internal static List<ExcelFileGroup> LoadExcelFileGroups(IList<string> excelFilePaths, Action<string, float> onProgress = null)
         {
             var groups = new List<ExcelFileGroup>();
 
@@ -662,9 +649,11 @@ namespace UniSharperEditor.Data.Metadata
             excelFilePaths.CopyTo(paths, 0);
             Array.Sort(paths, StringComparer.Ordinal);
 
-            foreach (var path in paths)
+            for (var i = 0; i < paths.Length; i++)
             {
+                var path = paths[i];
                 var fileName = Path.GetFileName(path);
+                onProgress?.Invoke($"Loading Excel Workbook File: {fileName}... {i + 1}/{paths.Length}", (float)(i + 1) / paths.Length);
 
                 try
                 {
@@ -692,7 +681,6 @@ namespace UniSharperEditor.Data.Metadata
                 catch (Exception e)
                 {
                     Debugger.LogError($"fileName: {fileName}, error: {e}");
-                    InternalEditorUtility.ClearProgressBar();
                     throw;
                 }
             }

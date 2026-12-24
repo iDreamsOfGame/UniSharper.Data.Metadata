@@ -8,7 +8,7 @@ namespace UniSharperEditor.Data.Metadata
 {
     internal class MetadataImporterWindow : MetadataEditorWindow
     {
-        private static readonly Vector2Int Size = new(840, 435);
+        private static readonly Vector2Int Size = new(840, 540);
 
         private MetadataImporter importer;
 
@@ -25,7 +25,7 @@ namespace UniSharperEditor.Data.Metadata
 
         protected override void DrawGUIWithSettings()
         {
-            importer ??= new MetadataImporter(Settings);
+            importer ??= new MetadataImporter(Settings, this);
             importer.DrawEditorGUI();
         }
     }

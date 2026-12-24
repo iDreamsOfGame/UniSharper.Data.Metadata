@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.0] - 2026-12-24
+
+### Changed
+
+- Replaced the modal progress bar and dialog popups in the metadata importer tool with inline operation status and progress display inside the **Metadata Importer** window.
+
+
+
 ## [3.7.3] - 2026-12-24
 
 ### Changed
