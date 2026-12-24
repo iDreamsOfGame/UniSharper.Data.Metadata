@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using ReSharp.Data.IBoxDB;
 using ReSharp.Extensions;
-using ReSharp.Security.Cryptography;
 using UniSharper;
 using UniSharper.Data.Metadata;
 using UniSharper.Data.Metadata.Providers;
@@ -287,7 +286,7 @@ namespace UniSharperEditor.Data.Metadata
                 }
             }
 
-            SaveDatabaseFile(saveFolderPath, $"{entityClassName}{DatabaseFileExtension}", dbLocalAddress, shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
+            SaveDatabaseFile(saveFolderPath, $"{entityClassName}{DatabaseFileExtension}", dbLocalAddress, entityClassName, shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
         }
 
         private static void SaveConfigDatabaseFile(string saveFolderPath,
@@ -296,12 +295,13 @@ namespace UniSharperEditor.Data.Metadata
             IDatabaseCryptoProvider cryptoProvider,
             IDatabaseCompressionProvider compressionProvider)
         {
-            SaveDatabaseFile(saveFolderPath, $"{nameof(MetadataEntityDBConfig)}{DatabaseFileExtension}", MetadataEntityDBConfig.DatabaseLocalAddress, shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
+            SaveDatabaseFile(saveFolderPath, $"{nameof(MetadataEntityDBConfig)}{DatabaseFileExtension}", MetadataEntityDBConfig.DatabaseLocalAddress, nameof(MetadataEntityDBConfig), shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
         }
 
         private static void SaveDatabaseFile(string saveFolderPath,
             string fileName,
             long dbLocalAddress,
+            string creatorKey,
             bool shouldEncryptDatabase,
             bool shouldCompressDatabase,
             IDatabaseCryptoProvider cryptoProvider,
@@ -309,8 +309,15 @@ namespace UniSharperEditor.Data.Metadata
         {
             var sourceFilePath = Path.Combine(TempFolderPath, $"db{dbLocalAddress}.box");
             var rawData = File.ReadAllBytes(sourceFilePath);
+            MetadataAssetUtility.NormalizeDatabaseHeaderCreator(rawData, creatorKey);
+            var outputData = WrapDatabaseData(rawData, shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
             var destFilePath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(saveFolderPath, fileName));
-            File.WriteAllBytes(destFilePath, WrapDatabaseData(rawData, shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider));
+
+            // Skip writing when the generated content is identical to the existing file.
+            if (File.Exists(destFilePath) && MetadataAssetUtility.BytesEqual(File.ReadAllBytes(destFilePath), outputData))
+                return;
+
+            File.WriteAllBytes(destFilePath, outputData);
         }
 
         private static byte[] WrapDatabaseData(byte[] rawData,
@@ -327,7 +334,7 @@ namespace UniSharperEditor.Data.Metadata
 
             if (shouldEncryptDatabase)
             {
-                var key = CryptoUtility.GenerateRandomKey(cryptoProvider.EncryptionKeyLength);
+                var key = MetadataAssetUtility.CreateDeterministicKey(rawData, cryptoProvider.EncryptionKeyLength);
                 var output = shouldCompressDatabase ? compressionProvider.Compress(rawData) : rawData;
                 writer.Write(key);
                 writer.Write(compressionFlag);

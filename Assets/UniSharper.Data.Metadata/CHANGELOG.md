@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.7.3] - 2026-12-24
+
+### Fixed
+
+- Fixed metadata database files changing on every full build (with or without encryption): the random creator GUID in the iBoxDB file header is normalized to a deterministic GUID, the encryption key and IV are derived deterministically, and unchanged database files are no longer rewritten or reimported.
+- Fixed potential trailing buffer padding in database files caused by using `MemoryStream.GetBuffer()` instead of `MemoryStream.ToArray()`.
+
+
+
 ## [3.7.2] - 2026-12-23
 
 ### Changed

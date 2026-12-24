@@ -19,7 +19,9 @@ namespace UniSharper.Data.Metadata.Providers
 
         public byte[] Encrypt(byte[] data, byte[] key)
         {
-            var iv = CryptoUtility.GenerateRandomKey(IvDataLength);
+            // Derive the IV from the key instead of generating a random one, so that encrypting
+            // the same data with the same key produces the same result.
+            var iv = CreateDeterministicIv(key);
             var cipherData = AesCryptoUtility.Encrypt(data, key, iv);
             var result = new byte[IvDataLength + cipherData.Length];
             WriteBytes(result, 0, iv);
@@ -34,6 +36,8 @@ namespace UniSharper.Data.Metadata.Providers
             return AesCryptoUtility.Decrypt(cipherData, key, iv);
         }
         
+        private static byte[] CreateDeterministicIv(byte[] key) => Md5CryptoUtility.ComputeHash(key);
+
         private static void WriteBytes(byte[] destination, int destinationOffset, byte[] source)
         {
             Buffer.BlockCopy(source, 0, destination, destinationOffset, source.Length);

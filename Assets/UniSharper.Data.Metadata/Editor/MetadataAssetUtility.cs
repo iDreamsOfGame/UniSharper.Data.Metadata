@@ -49,6 +49,12 @@ namespace UniSharperEditor.Data.Metadata
 
         private const string DatabaseAssetFileExtension = FileExtensions.DatabaseFile + FileExtensions.UnityBinaryAssetFile;
 
+        private const int IBoxDBHeaderCreatorCharCount = 128;
+
+        private const int IBoxDBHeaderGuidCharCount = 36;
+
+        private static readonly byte[] IBoxDBHeaderPrefix = Encoding.Unicode.GetBytes("<html><head><title>iBoxDB</title></head><body><!--");
+
         private static string tempFolderPath;
 
         private static IDatabaseCryptoProvider databaseCryptoProvider;
@@ -229,7 +235,7 @@ namespace UniSharperEditor.Data.Metadata
                 var currentExcelFileMetadata = ExcelFileMetadata.Create(path);
                 newSnapshot.Add(fileName, currentExcelFileMetadata);
 
-                var entityScriptName = Path.GetFileNameWithoutExtension(path);
+                var entityScriptName = GetEntityName(Path.GetFileNameWithoutExtension(path));
                 var entityScriptFilePath = EditorPath.GetFullPath(settings.EntityScriptsStorePath, $"{entityScriptName}{FileExtensions.CSharpScriptFile}");
                 if (!File.Exists(entityScriptFilePath))
                 {
@@ -261,12 +267,22 @@ namespace UniSharperEditor.Data.Metadata
             string entityName = null)
         {
             var sourceFilePath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(TempFolderPath, $"db{dbLocalAddress}.box"));
-            var newFileName = dbLocalAddress > 1
+            var isEntityDatabase = dbLocalAddress > 1;
+            var newFileName = isEntityDatabase
                 ? $"{entityName}{DatabaseAssetFileExtension}"
                 : $"{nameof(MetadataEntityDBConfig)}{DatabaseAssetFileExtension}";
             var destFilePath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(dbFolderPath, newFileName));
-            FileUtil.ReplaceFile(sourceFilePath, destFilePath);
-            PostProcessDatabaseFile(settings, destFilePath);
+            var creatorKey = isEntityDatabase ? entityName : nameof(MetadataEntityDBConfig);
+
+            var rawData = File.ReadAllBytes(sourceFilePath);
+            NormalizeDatabaseHeaderCreator(rawData, creatorKey);
+            var outputData = WrapDatabaseData(settings, rawData);
+
+            // Skip writing and importing when the generated content is identical to the existing file.
+            if (File.Exists(destFilePath) && BytesEqual(File.ReadAllBytes(destFilePath), outputData))
+                return;
+
+            File.WriteAllBytes(destFilePath, outputData);
             var assetFilePath = EditorPath.GetAssetPath(destFilePath);
             AssetDatabase.ImportAsset(assetFilePath, ImportAssetOptions.ForceUpdate);
             SceneView.RepaintAll();
@@ -487,9 +503,8 @@ namespace UniSharperEditor.Data.Metadata
             FileUtil.DeleteFileOrDirectory(TempFolderPath);
         }
 
-        private static void PostProcessDatabaseFile(MetadataAssetSettings settings, string filePath)
+        private static byte[] WrapDatabaseData(MetadataAssetSettings settings, byte[] rawData)
         {
-            var rawData = File.ReadAllBytes(filePath);
             var encryptionFlag = (byte)(settings.ShouldEncryptDatabase ? 1 : 0);
             var compressionFlag = (byte)(settings.ShouldCompressDatabase ? 1 : 0);
             var cryptoProvider = GetDatabaseCryptoProvider(settings);
@@ -500,7 +515,7 @@ namespace UniSharperEditor.Data.Metadata
 
             if (settings.ShouldEncryptDatabase)
             {
-                var key = CryptoUtility.GenerateRandomKey(cryptoProvider.EncryptionKeyLength);
+                var key = CreateDeterministicKey(rawData, cryptoProvider.EncryptionKeyLength);
                 var output = settings.ShouldCompressDatabase ? compressionProvider.Compress(rawData) : rawData;
                 var cipherData = cryptoProvider.Encrypt(output, key);
                 writer.Write(key);
@@ -514,8 +529,99 @@ namespace UniSharperEditor.Data.Metadata
                 writer.Write(output);
             }
 
-            var bufferData = ((MemoryStream)writer.BaseStream).GetBuffer();
-            File.WriteAllBytes(filePath, bufferData);
+            return ((MemoryStream)writer.BaseStream).ToArray();
+        }
+
+        /// <summary>
+        /// Creates a deterministic encryption key derived from the specified raw data, so that
+        /// identical data is always encrypted with the same key.
+        /// </summary>
+        internal static byte[] CreateDeterministicKey(byte[] rawData, int keyLength)
+        {
+            var hash = ShaCryptoUtility.ComputeSha256Hash(rawData);
+            if (keyLength == hash.Length)
+                return hash;
+
+            var key = new byte[keyLength];
+            for (var i = 0; i < keyLength; i++)
+                key[i] = hash[i % hash.Length];
+            
+            return key;
+        }
+
+        /// <summary>
+        /// Replaces the random creator GUID in the iBoxDB file header with a deterministic GUID
+        /// derived from the specified creator key, so that identical inputs generate identical
+        /// database files.
+        /// </summary>
+        internal static void NormalizeDatabaseHeaderCreator(byte[] rawData, string creatorKey)
+        {
+            if (rawData == null || rawData.Length == 0 || string.IsNullOrEmpty(creatorKey))
+                return;
+
+            var prefixIndex = IndexOf(rawData, IBoxDBHeaderPrefix);
+            if (prefixIndex < 0)
+                return;
+
+            var creatorIndex = prefixIndex + IBoxDBHeaderPrefix.Length;
+            var creatorByteCount = IBoxDBHeaderCreatorCharCount * sizeof(char);
+            if (creatorIndex + creatorByteCount > rawData.Length)
+                return;
+
+            var existingGuidText = Encoding.Unicode.GetString(rawData, creatorIndex, IBoxDBHeaderGuidCharCount * sizeof(char)).TrimEnd('\0');
+            if (!Guid.TryParse(existingGuidText, out _))
+                return;
+
+            var deterministicGuidText = new Guid(Md5CryptoUtility.ComputeHash(Encoding.UTF8.GetBytes(creatorKey))).ToString("D");
+            var guidBytes = Encoding.Unicode.GetBytes(deterministicGuidText);
+
+            Array.Clear(rawData, creatorIndex, creatorByteCount);
+            Array.Copy(guidBytes, 0, rawData, creatorIndex, Math.Min(guidBytes.Length, creatorByteCount));
+        }
+
+        private static int IndexOf(byte[] source, byte[] pattern)
+        {
+            if (source == null || pattern == null || pattern.Length == 0 || source.Length < pattern.Length)
+                return -1;
+
+            var maxIndex = source.Length - pattern.Length;
+            for (var i = 0; i <= maxIndex; i++)
+            {
+                if (source[i] != pattern[0])
+                    continue;
+
+                var matched = true;
+                for (var j = 1; j < pattern.Length; j++)
+                {
+                    if (source[i + j] != pattern[j])
+                    {
+                        matched = false;
+                        break;
+                    }
+                }
+
+                if (matched)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        internal static bool BytesEqual(byte[] source, byte[] target)
+        {
+            if (ReferenceEquals(source, target))
+                return true;
+
+            if (source == null || target == null || source.Length != target.Length)
+                return false;
+
+            for (var i = 0; i < source.Length; i++)
+            {
+                if (source[i] != target[i])
+                    return false;
+            }
+
+            return true;
         }
 
         private static string GetEntityName(string fileNameWithoutExtension) => fileNameWithoutExtension.Split('-')[0].Trim().ToTitleCase();
