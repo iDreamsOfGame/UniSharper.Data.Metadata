@@ -2,11 +2,8 @@
 // See LICENSE in the project root for license information.
 
 using System;
-using System.Globalization;
 using System.IO;
-using UniSharperEditor.Extensions;
 using UnityEditor;
-using UnityEditor.Callbacks;
 using UnityEditor.Compilation;
 using UnityEngine;
 
@@ -14,84 +11,6 @@ namespace UniSharperEditor.Data.Metadata
 {
     internal class MetadataImporter
     {
-        private sealed class PendingBuildState
-        {
-            internal string Token { get; set; }
-
-            internal DateTime TimestampUtc { get; set; }
-
-            internal bool ScriptsChanged { get; set; }
-        }
-
-        private static class PendingBuild
-        {
-            private const char FieldSeparator = '|';
-
-            private const int FieldCount = 3;
-
-            private const int TokenFieldIndex = 0;
-
-            private const int TimestampFieldIndex = 1;
-
-            private const int ScriptsChangedFieldIndex = 2;
-
-            private const string ScriptsChangedTrue = "1";
-
-            private const string ScriptsChangedFalse = "0";
-
-            private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(30);
-
-            private static readonly string PrefKey = $"{typeof(MetadataImporter).FullName}.pendingBuild";
-
-            internal static void Begin(bool scriptsChanged)
-            {
-                // A second build request may observe the already written scripts as unchanged while the
-                // current AppDomain is still stale, so never downgrade a pending build that needs a reload.
-                if (TryLoad(out var pendingBuild) && pendingBuild.ScriptsChanged)
-                    scriptsChanged = true;
-
-                var value = $"{Guid.NewGuid():N}{FieldSeparator}{DateTime.UtcNow.Ticks}{FieldSeparator}{(scriptsChanged ? ScriptsChangedTrue : ScriptsChangedFalse)}";
-                EditorPrefsUtility.SetString(PrefKey, value);
-            }
-
-            internal static bool TryLoad(out PendingBuildState pendingBuild)
-            {
-                pendingBuild = null;
-                var value = EditorPrefsUtility.GetString(PrefKey, string.Empty);
-                if (string.IsNullOrEmpty(value))
-                    return false;
-
-                var fields = value.Split(FieldSeparator);
-                if (fields.Length != FieldCount ||
-                    !long.TryParse(fields[TimestampFieldIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks) ||
-                    ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
-                {
-                    Clear();
-                    return false;
-                }
-
-                var timestamp = new DateTime(ticks, DateTimeKind.Utc);
-                if (DateTime.UtcNow - timestamp > MaxAge)
-                {
-                    Clear();
-                    return false;
-                }
-
-                pendingBuild = new PendingBuildState
-                {
-                    Token = fields[TokenFieldIndex],
-                    TimestampUtc = timestamp,
-                    ScriptsChanged = fields[ScriptsChangedFieldIndex] == ScriptsChangedTrue
-                };
-                return true;
-            }
-
-            internal static void Clear()
-            {
-                EditorPrefsUtility.DeletePreference(PrefKey);
-            }
-        }
-        
         private const float LabelWidth = 275f;
 
         private const float Padding = 10;
@@ -99,8 +18,6 @@ namespace UniSharperEditor.Data.Metadata
         private const int MaxIntValue = 5;
 
         private readonly MetadataAssetSettings settings;
-
-        private static bool isPendingDatabaseBuildRunning;
 
         private static GUIStyle titleBoxGUIStyle;
 
@@ -137,73 +54,6 @@ namespace UniSharperEditor.Data.Metadata
         {
             this.settings = settings;
         }
-        
-        internal static void OnEntityScriptsCompilationFinished(object context)
-        {
-            CompilationPipeline.compilationFinished -= OnEntityScriptsCompilationFinished;
-
-            if (!PendingBuild.TryLoad(out var pendingBuild))
-                return;
-
-            // When entity scripts have changed, compilationFinished fires in the old AppDomain before
-            // the domain reload, so the database files must be created after [DidReloadScripts].
-            if (pendingBuild.ScriptsChanged && !EditorUtility.scriptCompilationFailed)
-                return;
-
-            RunPendingDatabaseBuild();
-        }
-
-        [DidReloadScripts]
-        private static void OnScriptsReloaded()
-        {
-            RunPendingDatabaseBuild();
-        }
-
-        private static void RunPendingDatabaseBuild()
-        {
-            if (isPendingDatabaseBuildRunning || !PendingBuild.TryLoad(out _))
-                return;
-
-            isPendingDatabaseBuildRunning = true;
-            try
-            {
-                PendingBuild.Clear();
-
-                if (EditorUtility.scriptCompilationFailed)
-                {
-                    if (EditorUtility.DisplayDialog("Error", "Failed to compile metadata entity scripts!", "OK"))
-                        InternalEditorUtility.ClearProgressBar();
-                    return;
-                }
-
-                try
-                {
-                    var result = MetadataAssetUtility.CreateMetadataDatabaseFiles();
-
-                    if (result)
-                    {
-                        MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
-                        EditorUtility.DisplayDialog("Success", "Build success!", "OK");
-                    }
-                    else
-                    {
-                        EditorUtility.DisplayDialog("Error", "Failed to create metadata database files!", "OK");
-                    }
-                }
-                catch (Exception e)
-                {
-                    Debugger.LogException(e);
-                }
-                finally
-                {
-                    InternalEditorUtility.ClearProgressBar();
-                }
-            }
-            finally
-            {
-                isPendingDatabaseBuildRunning = false;
-            }
-        }
 
         private static void DrawTitleLabel(string text)
         {
@@ -219,37 +69,47 @@ namespace UniSharperEditor.Data.Metadata
 
             try
             {
-                var result = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild);
-                switch (result)
+                var scriptsResult = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild);
+                switch (scriptsResult)
                 {
                     case MetadataEntityScriptsGenerationResult.NothingChanged:
                         if (EditorUtility.DisplayDialog("Failed", "Nothing changed in Excel workbook files.", "OK"))
                             InternalEditorUtility.ClearProgressBar();
-                        break;
+                        return;
 
                     case MetadataEntityScriptsGenerationResult.Failed:
                         if (EditorUtility.DisplayDialog("Failed", "Failed to generate metadata entity scripts!", "OK"))
                             InternalEditorUtility.ClearProgressBar();
-                        break;
+                        return;
+                }
 
-                    default:
-                        PendingBuild.Begin(result == MetadataEntityScriptsGenerationResult.Generated);
-                        CompilationPipeline.compilationFinished -= OnEntityScriptsCompilationFinished;
-                        CompilationPipeline.compilationFinished += OnEntityScriptsCompilationFinished;
+                // Database files are generated from dynamically created entity types, so they do not
+                // need to wait for the generated entity scripts to be compiled.
+                var databaseResult = MetadataAssetUtility.CreateMetadataDatabaseFiles();
+                if (!databaseResult)
+                {
+                    EditorUtility.DisplayDialog("Error", "Failed to create metadata database files!", "OK");
+                    return;
+                }
 
-                        if (isCleanBuild)
-                            CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
-                        else
-                            CompilationPipeline.RequestScriptCompilation();
+                MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
+                EditorUtility.DisplayDialog("Success", "Build success!", "OK");
 
-                        EditorUtility.DisplayProgressBar("Hold on...", "Compiling metadata entity scripts...", 0f);
-                        break;
+                if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated)
+                {
+                    if (isCleanBuild)
+                        CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
+                    else
+                        CompilationPipeline.RequestScriptCompilation();
                 }
             }
             catch (Exception e)
             {
-                PendingBuild.Clear();
                 Debugger.LogException(e);
+            }
+            finally
+            {
+                InternalEditorUtility.ClearProgressBar();
             }
         }
 

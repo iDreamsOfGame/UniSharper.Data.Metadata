@@ -5,13 +5,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Reflection.Emit;
 using ReSharp.Data.IBoxDB;
 using ReSharp.Extensions;
 using UniSharper;
 using UniSharper.Data.Metadata;
 using UniSharper.Data.Metadata.Providers;
-using UniSharperEditor.Data.Metadata.PropertyRawInfoEditors;
 
 namespace UniSharperEditor.Data.Metadata
 {
@@ -39,23 +37,6 @@ namespace UniSharperEditor.Data.Metadata
                       && method.GetParameters().Length == 2
                       && method.GetParameters()[0].ParameterType == typeof(string)
                       && method.GetParameters()[1].ParameterType.IsGenericParameter);
-
-        private static readonly Dictionary<string, Type> PropertyTypeMap = new()
-        {
-            { PropertyTypeNames.String, typeof(string) },
-            { PropertyTypeNames.Boolean, typeof(bool) },
-            { PropertyTypeNames.Byte, typeof(byte) },
-            { PropertyTypeNames.SByte, typeof(sbyte) },
-            { PropertyTypeNames.Decimal, typeof(decimal) },
-            { PropertyTypeNames.Double, typeof(double) },
-            { PropertyTypeNames.Single, typeof(float) },
-            { PropertyTypeNames.Int32, typeof(int) },
-            { PropertyTypeNames.UInt32, typeof(uint) },
-            { PropertyTypeNames.Int64, typeof(long) },
-            { PropertyTypeNames.UInt64, typeof(ulong) },
-            { PropertyTypeNames.Int16, typeof(short) },
-            { PropertyTypeNames.UInt16, typeof(ushort) }
-        };
 
         private static string tempFolderPath;
 
@@ -182,9 +163,7 @@ namespace UniSharperEditor.Data.Metadata
             if (!Directory.Exists(saveFolderPath))
                 Directory.CreateDirectory(saveFolderPath);
 
-            var assemblyName = new AssemblyName($"{typeof(MetadataDatabaseFileGenerator).FullName}.{Guid.NewGuid():N}");
-            var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(assemblyName, AssemblyBuilderAccess.Run);
-            var moduleBuilder = assemblyBuilder.DefineDynamicModule(assemblyName.Name);
+            var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
 
             try
             {
@@ -208,7 +187,7 @@ namespace UniSharperEditor.Data.Metadata
                             continue;
                         }
 
-                        var entityType = CreateEntityType(moduleBuilder, entityClassName, rawInfoList);
+                        var entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, entityClassName, rawInfoList);
                         var entityDataList = MetadataAssetUtility.CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
                         var dbLocalAddress = i + 2L;
                         GenerateEntityDatabaseFile(entityClassName,
@@ -355,77 +334,6 @@ namespace UniSharperEditor.Data.Metadata
         private static void LogError(string message) => Console.WriteLine($"[ERROR] {message}");
 
         private static void LogWarning(string message) => Console.WriteLine($"[WARNING] {message}");
-
-        private static Type CreateEntityType(ModuleBuilder moduleBuilder, string entityTypeName, IList<EntityPropertyRawInfo> rawInfoList)
-        {
-            var typeBuilder = moduleBuilder.DefineType(entityTypeName, TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed, typeof(MetadataEntity));
-
-            foreach (var rawInfo in rawInfoList)
-            {
-                var propertyType = ResolvePropertyType(rawInfo);
-                AddAutoImplementedProperty(typeBuilder, rawInfo.PropertyName, propertyType);
-            }
-
-            return typeBuilder.CreateType();
-        }
-
-        private static void AddAutoImplementedProperty(TypeBuilder typeBuilder, string propertyName, Type propertyType)
-        {
-            var fieldBuilder = typeBuilder.DefineField($"<{propertyName}>k__BackingField", propertyType, FieldAttributes.Private);
-            var propertyBuilder = typeBuilder.DefineProperty(propertyName, PropertyAttributes.None, propertyType, Type.EmptyTypes);
-
-            var getterMethodBuilder = typeBuilder.DefineMethod($"get_{propertyName}",
-                MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
-                propertyType,
-                Type.EmptyTypes);
-
-            var ilGenerator = getterMethodBuilder.GetILGenerator();
-            ilGenerator.Emit(OpCodes.Ldarg_0);
-            ilGenerator.Emit(OpCodes.Ldfld, fieldBuilder);
-            ilGenerator.Emit(OpCodes.Ret);
-
-            var setterMethodBuilder = typeBuilder.DefineMethod($"set_{propertyName}",
-                MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
-                typeof(void),
-                new[] { propertyType });
-
-            ilGenerator = setterMethodBuilder.GetILGenerator();
-            ilGenerator.Emit(OpCodes.Ldarg_0);
-            ilGenerator.Emit(OpCodes.Ldarg_1);
-            ilGenerator.Emit(OpCodes.Stfld, fieldBuilder);
-            ilGenerator.Emit(OpCodes.Ret);
-
-            propertyBuilder.SetGetMethod(getterMethodBuilder);
-            propertyBuilder.SetSetMethod(setterMethodBuilder);
-        }
-
-        private static Type ResolvePropertyType(EntityPropertyRawInfo rawInfo)
-        {
-            var propertyType = rawInfo.PropertyType;
-            var rawInfoEditor = PropertyRawInfoEditorFactory.Instance.GetInstance(propertyType);
-
-            // The Unity type property is stored as the array of its value property type, e.g. float[] for Vector2.
-            if (rawInfoEditor is UnityTypeRawInfoEditor)
-                return GetPropertyType(rawInfo.Parameters[0] as string);
-
-            // The enum property is stored as the index of its enum value list.
-            if (propertyType.Equals(PropertyTypeNames.Enum))
-                return typeof(int);
-
-            return GetPropertyType(propertyType);
-        }
-
-        private static Type GetPropertyType(string propertyTypeString)
-        {
-            if (PropertyTypeMap.TryGetValue(propertyTypeString, out var propertyType))
-                return propertyType;
-
-            if (propertyTypeString.EndsWith("[]", StringComparison.Ordinal)
-                && PropertyTypeMap.TryGetValue(propertyTypeString.Substring(0, propertyTypeString.Length - 2), out var elementType))
-                return elementType.MakeArrayType();
-
-            throw new NotSupportedException($"Property type '{propertyTypeString}' is not supported!");
-        }
 
         private static string TempFolderPath
         {

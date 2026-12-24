@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.7.3] - 2026-12-24
 
+### Changed
+
+- Extracted the Reflection.Emit dynamic metadata entity type generation into **MetadataEntityTypeFactory**, shared by **MetadataDatabaseFileGenerator** and the Unity editor importer; database files are now generated immediately without waiting for entity scripts to be compiled and the domain reloaded.
+
+
+
 ### Fixed
 
 - Fixed metadata database files changing on every full build (with or without encryption): the random creator GUID in the iBoxDB file header is normalized to a deterministic GUID, the encryption key and IV are derived deterministically, and unchanged database files are no longer rewritten or reimported.

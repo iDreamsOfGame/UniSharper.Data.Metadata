@@ -6,10 +6,10 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using ExcelDataReader;
-using JetBrains.Annotations;
 using ReSharp.Data.IBoxDB;
 using ReSharp.Extensions;
 using ReSharp.Security.Cryptography;
@@ -55,6 +55,20 @@ namespace UniSharperEditor.Data.Metadata
 
         private static readonly byte[] IBoxDBHeaderPrefix = Encoding.Unicode.GetBytes("<html><head><title>iBoxDB</title></head><body><!--");
 
+        private static readonly MethodInfo EnsureTableMethod = Array.Find(typeof(IBoxDBAdapter).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            method => method.Name == nameof(IBoxDBAdapter.EnsureTable)
+                      && method.IsGenericMethodDefinition
+                      && method.GetParameters().Length == 2
+                      && method.GetParameters()[0].ParameterType == typeof(string)
+                      && method.GetParameters()[1].ParameterType == typeof(string));
+
+        private static readonly MethodInfo InsertMethod = Array.Find(typeof(IBoxDBAdapter).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            method => method.Name == nameof(IBoxDBAdapter.Insert)
+                      && method.IsGenericMethodDefinition
+                      && method.GetParameters().Length == 2
+                      && method.GetParameters()[0].ParameterType == typeof(string)
+                      && method.GetParameters()[1].ParameterType.IsGenericParameter);
+
         private static string tempFolderPath;
 
         private static IDatabaseCryptoProvider databaseCryptoProvider;
@@ -99,6 +113,7 @@ namespace UniSharperEditor.Data.Metadata
                 return false;
             }
 
+            var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
             foreach (var group in groups)
             {
                 var info = $"Creating Database File for Entity {group.EntityName}... {group.Index + 1}/{groups.Count}";
@@ -107,23 +122,11 @@ namespace UniSharperEditor.Data.Metadata
 
                 var options = settings.CreateExcelDataParseOptions();
                 var rawInfoList = CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables);
-                var entityClassType = GetEntityClassType(settings, group.EntityName);
-
-                if (entityClassType != null)
-                {
-                    var entityDataList = CreateEntityDataList(options, group.Tables, entityClassType, rawInfoList, group.StructureFileName);
-                    var updateDatabaseFile = group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName));
-                    typeof(MetadataAssetUtility).InvokeGenericStaticMethod("InsertEntityData",
-                        new[] { entityClassType },
-                        new object[] { settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, updateDatabaseFile });
-                    result = true;
-                }
-                else
-                {
-                    Debugger.LogError($"Can not find the entity class: {group.EntityName}{FileExtensions.CSharpScriptFile}!");
-                    result = false;
-                    break;
-                }
+                var entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
+                var entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
+                var updateDatabaseFile = group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName));
+                InsertEntityData(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile);
+                result = true;
 
                 InternalEditorUtility.ClearProgressBar();
             }
@@ -862,21 +865,14 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
-        private static Type GetEntityClassType(MetadataAssetSettings settings, string entityClassName)
-        {
-            var scriptAssetPath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(settings.EntityScriptsStorePath, $"{entityClassName}.cs"));
-            var scriptObject = AssetDatabase.LoadAssetAtPath<MonoScript>(scriptAssetPath);
-            return scriptObject ? scriptObject.GetClass() : null;
-        }
-
-        [UsedImplicitly]
-        private static void InsertEntityData<T>(MetadataAssetSettings settings,
+        private static void InsertEntityData(MetadataAssetSettings settings,
             string dbFolderPath,
             string tableName,
             IList<EntityPropertyRawInfo> rowInfos,
             IList<MetadataEntity> entityDataList,
             int index,
-            bool updateDatabaseFile = true) where T : MetadataEntity
+            Type entityType,
+            bool updateDatabaseFile = true)
         {
             var dbLocalAddress = index + 2L;
             const string dbName = nameof(MetadataEntityDBConfig);
@@ -893,20 +889,14 @@ namespace UniSharperEditor.Data.Metadata
             if (!updateDatabaseFile)
                 return;
 
-            var dataList = new T[entityDataList.Count];
-
-            for (var i = 0; i < entityDataList.Count; i++)
-            {
-                dataList[i] = (T)entityDataList[i];
-            }
-
             using var dataDBAdapter = new IBoxDBAdapter(TempFolderPath, dbLocalAddress);
-            dataDBAdapter.EnsureTable<T>(entityName, tablePrimaryKey);
+            EnsureTableMethod.MakeGenericMethod(entityType).Invoke(dataDBAdapter, new object[] { entityName, tablePrimaryKey });
             dataDBAdapter.Open();
 
-            foreach (var data in dataList)
+            var insertMethod = InsertMethod.MakeGenericMethod(entityType);
+            foreach (var data in entityDataList)
             {
-                var result = dataDBAdapter.Insert(entityName, data);
+                var result = (bool)insertMethod.Invoke(dataDBAdapter, new[] { entityName, (object)data });
 
                 if (!result)
                     Debugger.LogWarning($"Can not write metadata ({data}) into database file: {tableName}!");
