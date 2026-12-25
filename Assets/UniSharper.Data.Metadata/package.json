@@ -2,7 +2,7 @@
 	"name": "io.github.idreamsofgame.unisharper.data.metadata",
 	"displayName": "UniSharper.Data.Metadata",
 	"description": "UniSharper.Data.Metadata is a library for converting data in excel files, and read them at runtime in Unity Engine.",
-	"version": "3.8.1",
+	"version": "3.8.2",
 	"unity": "2021.3",
 	"author": {
 		"name": "iDreamsOfGame",
@@ -12,7 +12,7 @@
 	"dependencies": 
 	{
 		"io.github.idreamsofgame.unisharper.core": "2.1.0",
-    	"io.github.idreamsofgame.resharp.data.iboxdb": "3.1.0",
+    	"io.github.idreamsofgame.resharp.data.iboxdb": "3.1.1",
     	"com.github.exceldatareader.exceldatareader": "3.6.0"
 	}
 }
