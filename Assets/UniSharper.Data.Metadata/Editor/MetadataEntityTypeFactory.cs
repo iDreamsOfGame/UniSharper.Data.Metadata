@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using UniSharper.Data.Metadata;
-using UniSharperEditor.Data.Metadata.PropertyRawInfoEditors;
 
 namespace UniSharperEditor.Data.Metadata
 {
@@ -91,11 +90,10 @@ namespace UniSharperEditor.Data.Metadata
         private static Type ResolvePropertyType(EntityPropertyRawInfo rawInfo)
         {
             var propertyType = rawInfo.PropertyType;
-            var rawInfoEditor = PropertyRawInfoEditorFactory.Instance.GetInstance(propertyType);
 
             // The Unity type property is stored as the array of its value property type, e.g. float[] for Vector2.
-            if (rawInfoEditor is UnityTypeRawInfoEditor)
-                return GetPropertyType(rawInfo.Parameters[0] as string);
+            if (PropertyTypeNames.IsUnityType(propertyType) || PropertyTypeNames.IsUnityTypeArray(propertyType))
+                return GetPropertyType(rawInfo.UnityValuePropertyTypeName);
 
             // The enum property is stored as the index of its enum value list.
             if (propertyType.Equals(PropertyTypeNames.Enum))

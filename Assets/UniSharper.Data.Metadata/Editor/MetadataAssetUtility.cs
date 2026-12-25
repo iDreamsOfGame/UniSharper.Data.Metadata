@@ -577,9 +577,9 @@ namespace UniSharperEditor.Data.Metadata
                 propertyType = propertyType.Trim();
                 comment = FormatCommentString(comment.Trim());
 
-                var editor = PropertyRawInfoEditorFactory.Instance.GetInstance(propertyType);
-                var rawInfo = editor?.Edit(options, table, column, comment, propertyType, propertyName)
-                              ?? new EntityPropertyRawInfo(column, comment, propertyType, propertyName);
+                var rawInfo = PropertyRawInfoEditors.TryGetEditor(propertyType, out var edit)
+                              ? edit(options, table, column, comment, propertyType, propertyName)
+                              : new EntityPropertyRawInfo(column, comment, propertyType, propertyName);
                 list.Add(rawInfo);
             }
 
@@ -605,9 +605,12 @@ namespace UniSharperEditor.Data.Metadata
 
             foreach (var rawInfo in rawInfoList.Where(rowInfo => rowInfo.PropertyType.Equals(PropertyTypeNames.Enum)))
             {
-                var enumValues = rawInfo.EnumValues?.ToList();
+                var enumValues = rawInfo.EnumValues;
                 if (enumValues == null)
                     continue;
+
+                var values = new List<string>(enumValues);
+                var seenValues = new HashSet<string>(enumValues);
 
                 for (var tableIndex = 1; tableIndex < tables.Count; tableIndex++)
                 {
@@ -623,12 +626,12 @@ namespace UniSharperEditor.Data.Metadata
                     {
                         var enumValue = table.Rows[row][column].ToString().Trim();
 
-                        if (!string.IsNullOrEmpty(enumValue) && !enumValues.Contains(enumValue))
-                            enumValues.Add(enumValue);
+                        if (!string.IsNullOrEmpty(enumValue) && seenValues.Add(enumValue))
+                            values.Add(enumValue);
                     }
                 }
 
-                rawInfo.Parameters[2] = enumValues.ToArray();
+                rawInfo.Parameters[2] = values.ToArray();
             }
         }
 

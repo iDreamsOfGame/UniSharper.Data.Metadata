@@ -82,5 +82,20 @@ namespace UniSharperEditor.Data.Metadata
         /// <see cref="PropertyTypeNames.Enum"/>; otherwise <c>null</c>.
         /// </summary>
         public string[] EnumValues => Parameters is { Length: > 2 } ? Parameters[2] as string[] : null;
+        
+        /// <summary>
+        /// Creates the raw info of an enum-typed property. The property name is suffixed with
+        /// <c>Value</c> and the enum type name is derived as <c>{propertyName}Enum</c>.
+        /// </summary>
+        public static EntityPropertyRawInfo CreateEnum(int column, string comment, string propertyType, string propertyName, string[] enumValues)
+            => new(column, comment, propertyType, $"{propertyName}Value", propertyName, $"{propertyName}Enum", enumValues);
+
+        /// <summary>
+        /// Creates the raw info of a Unity-typed property (including its array form). The property
+        /// name is suffixed with <c>Value</c> and the original name is kept in the parameters for
+        /// the public Unity-typed property.
+        /// </summary>
+        public static EntityPropertyRawInfo CreateUnityValue(int column, string comment, string propertyType, string propertyName, string valuePropertyTypeName, int numberOfConstructorParameters)
+            => new(column, comment, propertyType, $"{propertyName}Value", valuePropertyTypeName, propertyName, numberOfConstructorParameters);
     }
 }
