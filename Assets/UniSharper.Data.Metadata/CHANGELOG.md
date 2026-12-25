@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.9.0] - 2026-12-25
+
+### Changed
+
+- The heavy Unity-free build work (Excel workbook parsing, entity data conversion and database writing) now runs on background threads; the main thread coroutine only polls the buffered progress each frame, so the build is no longer throttled by the editor frame rate and the editor stays responsive even when it is unfocused.
+- The settings-derived values (encryption/compression flags and the provider instances) are captured on the main thread before the background threads start, so the background threads never touch the ScriptableObject settings.
+- **MetadataAssetUtility** has been split into a partial class: the background threading part (the build coroutine, the background job runner, the per-entity generation and the database wrapping) has been moved into the new **MetadataAssetUtility.Tasks.cs** script, leaving the Excel parsing, the script generation and the byte utilities in the main script.
+
+
+
 ## [3.8.7] - 2026-12-25
 
 ### Changed
@@ -25,7 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The metadata build performance is improved to be closer to the command line generator: progress reporting repaints only the **Metadata Importer** window instead of all editor views, and the redundant scene view repaints are removed.
 - The entity scripts and database files written during building are imported together by a single **AssetDatabase.Refresh** at the end of each build step, instead of a per-file **AssetDatabase.ImportAsset** call with **ImportAssetOptions.ForceUpdate**.
-- The frame slice for the cooperative build loop is widened from 40ms to 150ms, reducing the editor loop overhead paid per yield; the window progress repaint itself does not depend on yielding.
 - The unchanged metadata entities in an incremental build now only parse the structure rows, skipping the full data parsing and the dynamic entity type creation of clean entities.
 - The per-row reflection calls are eliminated: the database insert, the entity constructor and the entity property setters are compiled once by expression trees and cached per entity type, so writing data rows is a direct delegate invocation with zero boxing.
 

@@ -26,16 +26,8 @@ using UnityEditor;
 
 namespace UniSharperEditor.Data.Metadata
 {
-    internal static class MetadataAssetUtility
+    internal static partial class MetadataAssetUtility
     {
-        /// <summary>
-        /// The time slice in milliseconds of each frame when building metadata assets, so the
-        /// editor window can repaint the progress display between slices. Larger slices reduce
-        /// the editor loop overhead paid per yield; the window repaint itself does not depend
-        /// on yielding since it is an asynchronous request.
-        /// </summary>
-        private const int FrameSliceMilliseconds = 150;
-
         /// <summary>
         /// The generation result of a single metadata entity script.
         /// </summary>
@@ -162,83 +154,6 @@ namespace UniSharperEditor.Data.Metadata
 
                 return tempFolderPath;
             }
-        }
-
-        /// <summary>
-        /// Creates metadata database files step by step, yielding the frame after each metadata
-        /// entity so the editor window can repaint the progress display. The result is reported
-        /// through <paramref name="onCompleted"/> when all steps are done.
-        /// </summary>
-        internal static IEnumerator CreateMetadataDatabaseFiles(Action<string, float> onProgress, Action<bool> onCompleted)
-        {
-            var settings = MetadataAssetSettings.Load(true);
-            MetadataAssetSettings.CreateMetadataPersistentStoreFolder(settings);
-            DeleteTempDbFiles();
-
-            var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
-            if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
-            {
-                onCompleted?.Invoke(false);
-                yield break;
-            }
-
-            FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
-
-            // Try to delete redundant metadata database files.
-            TryDeleteMetadataDatabaseFiles(settings);
-
-            var dbFolderPath = EditorPath.GetFullPath(settings.MetadataPersistentStorePath);
-            var groups = LoadExcelFileGroups(excelFilesFolderPath, onProgress);
-            if (groups.Count == 0)
-            {
-                AssetDatabase.Refresh();
-                onCompleted?.Invoke(true);
-                yield break;
-            }
-
-            var result = false;
-            var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
-            foreach (var group in groups)
-            {
-                var info = $"Creating Database File for Entity {group.EntityName}...";
-                var progress = (float)group.Index / groups.Count;
-                onProgress?.Invoke(info, progress);
-
-                var updateDatabaseFile = IsGroupDirty(group, addedExcelFiles, updatedExcelFiles, deletedExcelFiles);
-
-                // Unchanged entities only need the structure rows (for the config record primary
-                // key), so the full data parsing and the dynamic entity type creation are skipped.
-                var options = settings.CreateExcelDataParseOptions();
-                var rawInfoList = updateDatabaseFile
-                    ? CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables)
-                    : CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables[0]);
-                Type entityType = null;
-                List<MetadataEntity> entityDataList = null;
-                if (updateDatabaseFile)
-                {
-                    entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
-                    entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
-                }
-
-                var insertSteps = InsertEntityDataSteps(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile, onProgress, groups.Count);
-                while (insertSteps.MoveNext())
-                    yield return null;
-
-                result = true;
-
-                // Yield the frame so the editor window can repaint the progress display.
-                yield return null;
-            }
-
-            // Copy MetadataEntityDBConfig database file.
-            if (result && (addedExcelFiles.Count > 0 || deletedExcelFiles.Count > 0))
-            {
-                CopyMetadataDatabaseFile(settings, dbFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
-            }
-
-            // Import all the written asset files together at the end of the build.
-            ImportPendingAssets();
-            onCompleted?.Invoke(result);
         }
 
         /// <summary>
@@ -394,31 +309,6 @@ namespace UniSharperEditor.Data.Metadata
 
             // Find deleted files.
             deletedExcelFiles.AddRange(oldSnapshot.Keys.Where(fileName => !newSnapshot.ContainsKey(fileName)));
-        }
-
-        private static void CopyMetadataDatabaseFile(MetadataAssetSettings settings,
-            string dbFolderPath,
-            long dbLocalAddress,
-            string entityName = null)
-        {
-            var sourceFilePath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(TempFolderPath, $"db{dbLocalAddress}.box"));
-            var isEntityDatabase = dbLocalAddress > 1;
-            var newFileName = isEntityDatabase
-                ? $"{entityName}{DatabaseAssetFileExtension}"
-                : $"{nameof(MetadataEntityDBConfig)}{DatabaseAssetFileExtension}";
-            var destFilePath = PathUtility.UnifyToAltDirectorySeparatorChar(Path.Combine(dbFolderPath, newFileName));
-            var creatorKey = isEntityDatabase ? entityName : nameof(MetadataEntityDBConfig);
-
-            var rawData = File.ReadAllBytes(sourceFilePath);
-            NormalizeDatabaseHeaderCreator(rawData, creatorKey);
-            var outputData = WrapDatabaseData(settings, rawData);
-
-            // Skip writing and importing when the generated content is identical to the existing file.
-            if (File.Exists(destFilePath) && BytesEqual(File.ReadAllBytes(destFilePath), outputData))
-                return;
-
-            File.WriteAllBytes(destFilePath, outputData);
-            PendingAssetImportPaths.Add(EditorPath.GetAssetPath(destFilePath));
         }
 
         internal static List<MetadataEntity> CreateEntityDataList(ExcelDataParseOptions options,
@@ -578,8 +468,8 @@ namespace UniSharperEditor.Data.Metadata
                 comment = FormatCommentString(comment.Trim());
 
                 var rawInfo = PropertyRawInfoEditors.TryGetEditor(propertyType, out var edit)
-                              ? edit(options, table, column, comment, propertyType, propertyName)
-                              : new EntityPropertyRawInfo(column, comment, propertyType, propertyName);
+                    ? edit(options, table, column, comment, propertyType, propertyName)
+                    : new EntityPropertyRawInfo(column, comment, propertyType, propertyName);
                 list.Add(rawInfo);
             }
 
@@ -638,35 +528,6 @@ namespace UniSharperEditor.Data.Metadata
         private static void DeleteTempDbFiles()
         {
             FileUtil.DeleteFileOrDirectory(TempFolderPath);
-        }
-
-        private static byte[] WrapDatabaseData(MetadataAssetSettings settings, byte[] rawData)
-        {
-            var encryptionFlag = (byte)(settings.ShouldEncryptDatabase ? 1 : 0);
-            var compressionFlag = (byte)(settings.ShouldCompressDatabase ? 1 : 0);
-            var cryptoProvider = GetDatabaseCryptoProvider(settings);
-            var compressionProvider = GetDatabaseCompressionProvider(settings);
-
-            using var writer = new BinaryWriter(new MemoryStream());
-            writer.Write(encryptionFlag);
-
-            if (settings.ShouldEncryptDatabase)
-            {
-                var key = CreateDeterministicKey(rawData, cryptoProvider.EncryptionKeyLength);
-                var output = settings.ShouldCompressDatabase ? compressionProvider.Compress(rawData) : rawData;
-                var cipherData = cryptoProvider.Encrypt(output, key);
-                writer.Write(key);
-                writer.Write(compressionFlag);
-                writer.Write(cipherData);
-            }
-            else
-            {
-                var output = settings.ShouldCompressDatabase ? compressionProvider.Compress(rawData) : rawData;
-                writer.Write(compressionFlag);
-                writer.Write(output);
-            }
-
-            return ((MemoryStream)writer.BaseStream).ToArray();
         }
 
         /// <summary>
@@ -1012,81 +873,6 @@ namespace UniSharperEditor.Data.Metadata
                 Debugger.LogError(exception.ToString());
                 return EntityScriptGenerationResult.Failed;
             }
-        }
-
-        private static IEnumerator InsertEntityDataSteps(MetadataAssetSettings settings,
-            string dbFolderPath,
-            string tableName,
-            IList<EntityPropertyRawInfo> rowInfos,
-            IList<MetadataEntity> entityDataList,
-            int index,
-            Type entityType,
-            bool updateDatabaseFile = true,
-            Action<string, float> onProgress = null,
-            int groupCount = 1)
-        {
-            var tablePrimaryKey = rowInfos[0].PropertyName;
-            var entityName = MetadataManager.GetRealTableName(tableName);
-            var dbLocalAddress = index + 2L;
-            const string dbName = nameof(MetadataEntityDBConfig);
-
-            using var dbAdapter = new IBoxDBAdapter(TempFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
-            dbAdapter.EnsureTable<MetadataEntityDBConfig>(dbName, MetadataEntityDBConfig.TablePrimaryKey);
-            dbAdapter.Open();
-            var success = dbAdapter.Insert(new MetadataEntityDBConfig(entityName, tablePrimaryKey));
-            if (!success)
-                yield break;
-
-            if (!updateDatabaseFile)
-            {
-                onProgress?.Invoke($"Creating Database File for Entity {tableName}...", (float)(index + 1) / groupCount);
-                yield break;
-            }
-
-            using (var dataDBAdapter = new IBoxDBAdapter(TempFolderPath, dbLocalAddress))
-            {
-                EnsureTableMethod.MakeGenericMethod(entityType).Invoke(dataDBAdapter, new object[] { entityName, tablePrimaryKey });
-                dataDBAdapter.Open();
-
-                var insert = GetInsertDelegate(entityType);
-                var reportedPercent = -1;
-                var stopwatch = Stopwatch.StartNew();
-                for (var i = 0; i < entityDataList.Count; i++)
-                {
-                    var data = entityDataList[i];
-                    var result = insert(dataDBAdapter, entityName, data);
-
-                    if (!result)
-                        Debugger.LogWarning($"Can not write metadata ({data}) into database file: {tableName}!");
-
-                    // Report progress only when the overall percentage changes to avoid
-                    // repainting the window for every single row.
-                    if (onProgress != null)
-                    {
-                        var overallProgress = (index + (i + 1) / (float)entityDataList.Count) / groupCount;
-                        var percent = (int)(overallProgress * 100f);
-                        if (percent != reportedPercent)
-                        {
-                            reportedPercent = percent;
-                            onProgress($"Writing Data into Database for Entity {tableName}...", overallProgress);
-                        }
-                    }
-
-                    // Yield the frame when the time slice runs out so the editor window
-                    // can repaint the progress display.
-                    if (stopwatch.ElapsedMilliseconds >= FrameSliceMilliseconds)
-                    {
-                        stopwatch.Reset();
-                        yield return null;
-                        stopwatch.Start();
-                    }
-                }
-            }
-
-            onProgress?.Invoke($"Creating Database File for Entity {tableName}...", (float)(index + 1) / groupCount);
-
-            // Copy metadata entity database file.
-            CopyMetadataDatabaseFile(settings, dbFolderPath, dbLocalAddress, tableName);
         }
 
         private static bool TryDeleteMetadataEntityScripts(MetadataAssetSettings settings)
