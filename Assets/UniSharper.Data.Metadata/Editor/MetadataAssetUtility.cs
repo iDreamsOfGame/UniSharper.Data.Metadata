@@ -3,11 +3,13 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -28,9 +30,11 @@ namespace UniSharperEditor.Data.Metadata
     {
         /// <summary>
         /// The time slice in milliseconds of each frame when building metadata assets, so the
-        /// editor window can repaint the progress display between slices.
+        /// editor window can repaint the progress display between slices. Larger slices reduce
+        /// the editor loop overhead paid per yield; the window repaint itself does not depend
+        /// on yielding since it is an asynchronous request.
         /// </summary>
-        private const int FrameSliceMilliseconds = 40;
+        private const int FrameSliceMilliseconds = 150;
 
         /// <summary>
         /// The generation result of a single metadata entity script.
@@ -77,11 +81,70 @@ namespace UniSharperEditor.Data.Metadata
                       && method.GetParameters()[0].ParameterType == typeof(string)
                       && method.GetParameters()[1].ParameterType.IsGenericParameter);
 
+        // The compiled delegates are cached per entity type, so the per-row reflection
+        // MethodInfo.Invoke calls and the argument array allocations are eliminated.
+        private static readonly ConcurrentDictionary<Type, Func<IBoxDBAdapter, string, object, bool>> InsertDelegateCache = new();
+
+        private static readonly ConcurrentDictionary<Type, Func<object>> EntityConstructorCache = new();
+
+        private static readonly ConcurrentDictionary<(Type, string), Action<object, object>> PropertySetterCache = new();
+
+        /// <summary>
+        /// Gets a compiled delegate that inserts an entity of the specified type into the
+        /// database adapter, cached per entity type.
+        /// </summary>
+        internal static Func<IBoxDBAdapter, string, object, bool> GetInsertDelegate(Type entityType)
+        {
+            return InsertDelegateCache.GetOrAdd(entityType,
+                type =>
+                {
+                    var insertMethod = InsertMethod.MakeGenericMethod(type);
+                    var adapterParameter = Expression.Parameter(typeof(IBoxDBAdapter), "adapter");
+                    var tableNameParameter = Expression.Parameter(typeof(string), "tableName");
+                    var dataParameter = Expression.Parameter(typeof(object), "data");
+                    var call = Expression.Call(adapterParameter, insertMethod, tableNameParameter, Expression.Convert(dataParameter, type));
+                    return Expression.Lambda<Func<IBoxDBAdapter, string, object, bool>>(call, adapterParameter, tableNameParameter, dataParameter).Compile();
+                });
+        }
+
+        /// <summary>
+        /// Gets a compiled delegate that creates an instance of the specified entity type,
+        /// cached per entity type.
+        /// </summary>
+        internal static Func<object> GetEntityConstructor(Type entityType)
+        {
+            return EntityConstructorCache.GetOrAdd(entityType,
+                type =>
+                    Expression.Lambda<Func<object>>(Expression.Convert(Expression.New(type), typeof(object))).Compile());
+        }
+
+        /// <summary>
+        /// Gets a compiled delegate that sets the specified property of an entity, cached per
+        /// entity type and property name.
+        /// </summary>
+        internal static Action<object, object> GetPropertySetter(Type entityType, string propertyName)
+        {
+            return PropertySetterCache.GetOrAdd((entityType, propertyName),
+                key =>
+                {
+                    var property = key.Item1.GetProperty(key.Item2, BindingFlags.Public | BindingFlags.Instance);
+                    var targetParameter = Expression.Parameter(typeof(object), "target");
+                    var valueParameter = Expression.Parameter(typeof(object), "value");
+                    Debug.Assert(property != null, nameof(property) + " != null");
+                    var call = Expression.Call(Expression.Convert(targetParameter, key.Item1), property.GetSetMethod(), Expression.Convert(valueParameter, property.PropertyType));
+                    return Expression.Lambda<Action<object, object>>(call, targetParameter, valueParameter).Compile();
+                });
+        }
+
         private static string tempFolderPath;
 
         private static IDatabaseCryptoProvider databaseCryptoProvider;
 
         private static IDatabaseCompressionProvider databaseCompressionProvider;
+
+        // The asset paths of the files written during building, they are imported together by one
+        // AssetDatabase.Refresh when the build step finishes instead of importing one by one.
+        private static readonly List<string> PendingAssetImportPaths = new();
 
         private static string TempFolderPath
         {
@@ -141,11 +204,21 @@ namespace UniSharperEditor.Data.Metadata
                 var progress = (float)group.Index / groups.Count;
                 onProgress?.Invoke(info, progress);
 
-                var options = settings.CreateExcelDataParseOptions();
-                var rawInfoList = CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables);
-                var entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
-                var entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
                 var updateDatabaseFile = IsGroupDirty(group, addedExcelFiles, updatedExcelFiles, deletedExcelFiles);
+
+                // Unchanged entities only need the structure rows (for the config record primary
+                // key), so the full data parsing and the dynamic entity type creation are skipped.
+                var options = settings.CreateExcelDataParseOptions();
+                var rawInfoList = updateDatabaseFile
+                    ? CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables)
+                    : CreateMetadataEntityRawInfoList(options, group.StructureFileName, group.Tables[0]);
+                Type entityType = null;
+                List<MetadataEntity> entityDataList = null;
+                if (updateDatabaseFile)
+                {
+                    entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
+                    entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
+                }
 
                 var insertSteps = InsertEntityDataSteps(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile, onProgress, groups.Count);
                 while (insertSteps.MoveNext())
@@ -163,6 +236,8 @@ namespace UniSharperEditor.Data.Metadata
                 CopyMetadataDatabaseFile(settings, dbFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
             }
 
+            // Import all the written asset files together at the end of the build.
+            ImportPendingAssets();
             onCompleted?.Invoke(result);
         }
 
@@ -224,7 +299,23 @@ namespace UniSharperEditor.Data.Metadata
                 yield return null;
             }
 
+            // Import all the written entity scripts together at the end of the generation.
+            ImportPendingAssets();
             onCompleted?.Invoke(result);
+        }
+
+        /// <summary>
+        /// Imports all the pending asset files written during building by one
+        /// <see cref="AssetDatabase.Refresh"/>, avoiding the per-file
+        /// <see cref="AssetDatabase.ImportAsset"/> calls which slow down the build.
+        /// </summary>
+        internal static void ImportPendingAssets()
+        {
+            if (PendingAssetImportPaths.Count == 0)
+                return;
+
+            AssetDatabase.Refresh();
+            PendingAssetImportPaths.Clear();
         }
 
         internal static void SaveExcelWorkbookFilesSnapshot()
@@ -327,9 +418,7 @@ namespace UniSharperEditor.Data.Metadata
                 return;
 
             File.WriteAllBytes(destFilePath, outputData);
-            var assetFilePath = EditorPath.GetAssetPath(destFilePath);
-            AssetDatabase.ImportAsset(assetFilePath, ImportAssetOptions.ForceUpdate);
-            SceneView.RepaintAll();
+            PendingAssetImportPaths.Add(EditorPath.GetAssetPath(destFilePath));
         }
 
         internal static List<MetadataEntity> CreateEntityDataList(ExcelDataParseOptions options,
@@ -371,7 +460,7 @@ namespace UniSharperEditor.Data.Metadata
 
                 for (var i = options.EntityDataStartingRowIndex; i < table.Rows.Count; ++i)
                 {
-                    var entityData = (MetadataEntity)entityClassType.InvokeConstructor();
+                    var entityData = (MetadataEntity)GetEntityConstructor(entityClassType)();
                     foreach (var rowInfo in rawInfoList)
                     {
                         var column = rowInfo.Column;
@@ -385,7 +474,7 @@ namespace UniSharperEditor.Data.Metadata
                         {
                             var arrayElementSeparator = options.ArrayElementSeparator;
                             var value = parser(arrayElementSeparator, cellValue.Trim(), rowInfo);
-                            entityData.SetPropertyValue(rowInfo.PropertyName, value);
+                            GetPropertySetter(entityClassType, rowInfo.PropertyName)(entityData, value);
                         }
                         else
                         {
@@ -913,7 +1002,7 @@ namespace UniSharperEditor.Data.Metadata
 
                 var scriptAssetPath = EditorPath.GetAssetPath(scriptFilePath);
                 File.WriteAllText(scriptFilePath, scriptTextContent, new UTF8Encoding(true));
-                AssetDatabase.ImportAsset(scriptAssetPath);
+                PendingAssetImportPaths.Add(scriptAssetPath);
                 return EntityScriptGenerationResult.Generated;
             }
             catch (Exception exception)
@@ -957,13 +1046,13 @@ namespace UniSharperEditor.Data.Metadata
                 EnsureTableMethod.MakeGenericMethod(entityType).Invoke(dataDBAdapter, new object[] { entityName, tablePrimaryKey });
                 dataDBAdapter.Open();
 
-                var insertMethod = InsertMethod.MakeGenericMethod(entityType);
+                var insert = GetInsertDelegate(entityType);
                 var reportedPercent = -1;
                 var stopwatch = Stopwatch.StartNew();
                 for (var i = 0; i < entityDataList.Count; i++)
                 {
                     var data = entityDataList[i];
-                    var result = (bool)insertMethod.Invoke(dataDBAdapter, new[] { entityName, (object)data });
+                    var result = insert(dataDBAdapter, entityName, data);
 
                     if (!result)
                         Debugger.LogWarning($"Can not write metadata ({data}) into database file: {tableName}!");
@@ -1022,10 +1111,7 @@ namespace UniSharperEditor.Data.Metadata
             }
 
             if (deleted)
-            {
                 AssetDatabase.Refresh();
-                SceneView.RepaintAll();
-            }
 
             return deleted;
         }

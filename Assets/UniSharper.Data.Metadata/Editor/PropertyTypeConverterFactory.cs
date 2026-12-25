@@ -3,7 +3,6 @@
 
 using System.Collections.Generic;
 using UniSharper.Extensions;
-using UniSharperEditor.Data.Metadata.PropertyTypeConverters;
 using UnityEngine;
 using ColorUtility = UniSharper.Extensions.ColorUtility;
 using Color32Utility = UniSharper.Extensions.Color32Utility;

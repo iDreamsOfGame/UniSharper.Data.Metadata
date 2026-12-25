@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq.Expressions;
 
-namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
+namespace UniSharperEditor.Data.Metadata
 {
     /// <summary>
     /// The parse function of a property type. The <paramref name="value"/> comes from the trimmed

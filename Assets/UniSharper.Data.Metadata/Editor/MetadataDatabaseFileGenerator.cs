@@ -31,13 +31,6 @@ namespace UniSharperEditor.Data.Metadata
                       && method.GetParameters()[0].ParameterType == typeof(string)
                       && method.GetParameters()[1].ParameterType == typeof(string));
 
-        private static readonly MethodInfo InsertMethod = Array.Find(typeof(IBoxDBAdapter).GetMethods(BindingFlags.Public | BindingFlags.Instance),
-            method => method.Name == nameof(IBoxDBAdapter.Insert)
-                      && method.IsGenericMethodDefinition
-                      && method.GetParameters().Length == 2
-                      && method.GetParameters()[0].ParameterType == typeof(string)
-                      && method.GetParameters()[1].ParameterType.IsGenericParameter);
-
         private static string tempFolderPath;
 
         /// <summary>
@@ -251,7 +244,7 @@ namespace UniSharperEditor.Data.Metadata
 
             // Write the entity data into the entity database.
             var ensureTableMethod = EnsureTableMethod.MakeGenericMethod(entityType);
-            var insertMethod = InsertMethod.MakeGenericMethod(entityType);
+            var insert = MetadataAssetUtility.GetInsertDelegate(entityType);
 
             using (var dataDBAdapter = new IBoxDBAdapter(TempFolderPath, dbLocalAddress))
             {
@@ -260,7 +253,7 @@ namespace UniSharperEditor.Data.Metadata
 
                 foreach (var data in entityDataList)
                 {
-                    if (!(bool)insertMethod.Invoke(dataDBAdapter, new[] { tableName, (object)data }))
+                    if (!insert(dataDBAdapter, tableName, data))
                         LogWarning($"Can not write metadata ({data}) into database file: {entityClassName}!");
                 }
             }

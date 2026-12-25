@@ -6,7 +6,6 @@ using System.Collections;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Compilation;
-using UnityEditorInternal;
 using UnityEngine;
 
 namespace UniSharperEditor.Data.Metadata
@@ -268,8 +267,6 @@ namespace UniSharperEditor.Data.Metadata
         {
             if (window)
                 window.Repaint();
-
-            InternalEditorUtility.RepaintAllViews();
         }
 
         internal void DrawEditorGUI()

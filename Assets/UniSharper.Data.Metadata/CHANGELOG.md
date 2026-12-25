@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.6] - 2026-12-25
+
+### Changed
+
+- The metadata build performance is improved to be closer to the command line generator: progress reporting repaints only the **Metadata Importer** window instead of all editor views, and the redundant scene view repaints are removed.
+- The entity scripts and database files written during building are imported together by a single **AssetDatabase.Refresh** at the end of each build step, instead of a per-file **AssetDatabase.ImportAsset** call with **ImportAssetOptions.ForceUpdate**.
+- The frame slice for the cooperative build loop is widened from 40ms to 150ms, reducing the editor loop overhead paid per yield; the window progress repaint itself does not depend on yielding.
+- The unchanged metadata entities in an incremental build now only parse the structure rows, skipping the full data parsing and the dynamic entity type creation of clean entities.
+- The per-row reflection calls are eliminated: the database insert, the entity constructor and the entity property setters are compiled once by expression trees and cached per entity type, so writing data rows is a direct delegate invocation with zero boxing.
+
+
+
 ## [3.8.5] - 2026-12-25
 
 ### Added
