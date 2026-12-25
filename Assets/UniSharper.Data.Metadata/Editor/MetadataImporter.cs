@@ -241,7 +241,12 @@ namespace UniSharperEditor.Data.Metadata
         private void ReportProgress(string message, float progress)
         {
             progressMessage = message;
-            progressValue = Mathf.Clamp01(progress);
+
+            // Empty messages mean no specific status yet ("Processing..." is displayed);
+            // keep the progress bar at its current value instead of jumping.
+            if (!string.IsNullOrEmpty(message))
+                progressValue = Mathf.Clamp01(progress);
+
             RepaintWindow();
         }
 

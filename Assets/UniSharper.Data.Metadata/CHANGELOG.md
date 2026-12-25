@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.9.1] - 2026-12-25
+
+### Fixed
+
+- The progress bar in the **Metadata Importer** window no longer jumps back to 0% while the operation status shows **Processing...**: the buffered progress report of a background job carries an empty message and a zero value before its first update, and such a report now only updates the status message, keeping the progress bar at its current value.
+
+
+
 ## [3.9.0] - 2026-12-25
 
 ### Changed
