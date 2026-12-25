@@ -796,44 +796,47 @@ namespace MetadataDatabaseFileGeneratorTest
 
             if (targetType == typeof(bool))
             {
+                // bool.TryParse is case-insensitive, so the boolean literal is parsed as it is.
                 if (string.IsNullOrEmpty(value))
                     return false;
 
-                return bool.TryParse(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(trimmed), out var result) && result;
+                return bool.TryParse(trimmed, out var result) && result;
             }
 
+            // The number styles replicate PropertyTypeParsers.ParseNumber: integer types use
+            // Integer, floating point types use Float|AllowThousands and decimal uses Number.
             if (targetType == typeof(byte))
-                return byte.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultByte) ? resultByte : (byte)0;
+                return byte.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultByte) ? resultByte : (byte)0;
 
             if (targetType == typeof(sbyte))
-                return sbyte.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultSByte) ? resultSByte : (sbyte)0;
+                return sbyte.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultSByte) ? resultSByte : (sbyte)0;
 
             if (targetType == typeof(short))
-                return short.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultInt16) ? resultInt16 : (short)0;
+                return short.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultInt16) ? resultInt16 : (short)0;
 
             if (targetType == typeof(ushort))
-                return ushort.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultUInt16) ? resultUInt16 : (ushort)0;
+                return ushort.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultUInt16) ? resultUInt16 : (ushort)0;
 
             if (targetType == typeof(int))
-                return int.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultInt32) ? resultInt32 : 0;
+                return int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultInt32) ? resultInt32 : 0;
 
             if (targetType == typeof(uint))
-                return uint.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultUInt32) ? resultUInt32 : 0u;
+                return uint.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultUInt32) ? resultUInt32 : 0u;
 
             if (targetType == typeof(long))
-                return long.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultInt64) ? resultInt64 : 0L;
+                return long.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultInt64) ? resultInt64 : 0L;
 
             if (targetType == typeof(ulong))
-                return ulong.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultUInt64) ? resultUInt64 : 0ul;
+                return ulong.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var resultUInt64) ? resultUInt64 : 0ul;
 
             if (targetType == typeof(float))
-                return float.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultSingle) ? resultSingle : 0f;
+                return float.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var resultSingle) ? resultSingle : 0f;
 
             if (targetType == typeof(double))
-                return double.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultDouble) ? resultDouble : 0d;
+                return double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var resultDouble) ? resultDouble : 0d;
 
             if (targetType == typeof(decimal))
-                return decimal.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var resultDecimal) ? resultDecimal : 0m;
+                return decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var resultDecimal) ? resultDecimal : 0m;
 
             throw new NotSupportedException($"Plain type '{targetType.Name}' is not supported!");
         }

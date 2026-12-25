@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.5] - 2026-12-25
+
+### Added
+
+- The **Build success!** status message now shows the total build time, measured from clicking the build button until the message is displayed; it is shown in milliseconds when under one second, otherwise in seconds, including minutes for durations over a minute and hours for durations over an hour.
+
+
+
+### Changed
+
+- The property type conversion pipeline has been redesigned from converter classes to a static delegate registry: **PropertyTypeConverterFactory** now maps every property type name directly to a parse delegate provided by **PropertyTypeParsers**, all 47 converter classes are collapsed into a few generic combinators (built-in arrays, Unity values and Unity arrays), and the enum value names are read through the typed `EntityPropertyRawInfo.EnumValues` accessor instead of a magic parameter index; adding a new property type now only requires one registry entry.
+- Number cell parsing no longer uses uncached reflection (`GetMethod` + `MethodBase.Invoke`) for every value; the `TryParse` delegate of each numeric type is compiled once into a cached delegate, making the parse path a direct delegate invocation (about 25x faster in benchmarks); the boolean parser no longer applies a redundant title-case conversion.
+- Number parsing styles are tightened from `NumberStyles.Any` to `Integer` for integer types, `Float | AllowThousands` for `float`/`double` and `Number` for `decimal`; values such as hexadecimal-like (`1A2B`) or grouped integers (`1,000`) no longer parse into integer cells and fall back to zero.
+
+
+
 ## [3.8.3] - 2026-12-25
 
 ### Changed

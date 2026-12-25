@@ -45,5 +45,11 @@ namespace UniSharperEditor.Data.Metadata
         /// The parameters.
         /// </summary>
         public object[] Parameters { get; }
+
+        /// <summary>
+        /// The enum value names of the property, only available when the property type is
+        /// <see cref="PropertyTypeNames.Enum"/>; otherwise <c>null</c>.
+        /// </summary>
+        public string[] EnumValues => Parameters is { Length: > 2 } ? Parameters[2] as string[] : null;
     }
 }

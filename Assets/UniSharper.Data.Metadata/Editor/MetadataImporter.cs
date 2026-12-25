@@ -27,6 +27,8 @@ namespace UniSharperEditor.Data.Metadata
 
         private bool isBuilding;
 
+        private DateTime buildStartTime;
+
         private IEnumerator buildSteps;
 
         private string statusMessage;
@@ -124,6 +126,8 @@ namespace UniSharperEditor.Data.Metadata
             if (isBuilding)
                 return;
 
+            buildStartTime = DateTime.Now;
+
             if (EditorUtility.scriptCompilationFailed)
             {
                 SetStatus("Script compilation failed, please fix the compilation errors first.", MessageType.Error);
@@ -172,15 +176,18 @@ namespace UniSharperEditor.Data.Metadata
             }
 
             MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
-            SetStatus("Build success!", MessageType.Info);
+            SetStatus($"Build success! (Elapsed time: {FormatElapsedTime(DateTime.Now - buildStartTime)})", MessageType.Info);
 
-            if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated
-                || scriptsResult == MetadataEntityScriptsGenerationResult.RedundantFilesRemoved)
+            if (scriptsResult is MetadataEntityScriptsGenerationResult.Generated or MetadataEntityScriptsGenerationResult.RedundantFilesRemoved)
             {
                 if (isCleanBuild)
+                {
                     CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
+                }
                 else
+                {
                     CompilationPipeline.RequestScriptCompilation();
+                }
             }
         }
 
@@ -244,6 +251,17 @@ namespace UniSharperEditor.Data.Metadata
             statusMessage = message;
             statusMessageType = messageType;
             RepaintWindow();
+        }
+
+        private static string FormatElapsedTime(TimeSpan elapsed)
+        {
+            if (elapsed.TotalHours >= 1d)
+                return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m {elapsed.Seconds}s";
+
+            if (elapsed.TotalMinutes >= 1d)
+                return $"{elapsed.Minutes}m {elapsed.Seconds}s";
+
+            return elapsed.TotalSeconds < 1d ? $"{elapsed.Milliseconds}ms" : $"{elapsed.Seconds}s";
         }
 
         private void RepaintWindow()

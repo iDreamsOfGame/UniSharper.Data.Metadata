@@ -137,7 +137,7 @@ namespace UniSharperEditor.Data.Metadata
             var moduleBuilder = MetadataEntityTypeFactory.CreateModuleBuilder();
             foreach (var group in groups)
             {
-                var info = $"Creating Database File for Entity {group.EntityName}... {group.Index + 1}/{groups.Count}";
+                var info = $"Creating Database File for Entity {group.EntityName}...";
                 var progress = (float)group.Index / groups.Count;
                 onProgress?.Invoke(info, progress);
 
@@ -203,7 +203,7 @@ namespace UniSharperEditor.Data.Metadata
                 if (result == MetadataEntityScriptsGenerationResult.NothingChanged)
                     result = MetadataEntityScriptsGenerationResult.Unchanged;
 
-                var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}... {group.Index + 1}/{groups.Count}";
+                var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}...";
                 var progress = (float)(group.Index + 1) / groups.Count;
                 onProgress?.Invoke(info, progress);
 
@@ -379,12 +379,12 @@ namespace UniSharperEditor.Data.Metadata
                             continue;
 
                         var cellValue = table.Rows[i][column].ToString();
-                        var typeParser = PropertyTypeConverterFactory.Instance.GetInstance(rowInfo.PropertyType);
+                        var parser = PropertyTypeConverterFactory.GetParser(rowInfo.PropertyType);
 
-                        if (typeParser != null)
+                        if (parser != null)
                         {
                             var arrayElementSeparator = options.ArrayElementSeparator;
-                            var value = typeParser.Parse(arrayElementSeparator, cellValue.Trim(), rowInfo.Parameters);
+                            var value = parser(arrayElementSeparator, cellValue.Trim(), rowInfo);
                             entityData.SetPropertyValue(rowInfo.PropertyName, value);
                         }
                         else
@@ -723,7 +723,7 @@ namespace UniSharperEditor.Data.Metadata
             {
                 var path = paths[i];
                 var fileName = Path.GetFileName(path);
-                onProgress?.Invoke($"Loading Excel Workbook File: {fileName}... {i + 1}/{paths.Length}", (float)(i + 1) / paths.Length);
+                onProgress?.Invoke($"Loading Excel Workbook File: {fileName}...", (float)(i + 1) / paths.Length);
 
                 try
                 {
@@ -948,7 +948,7 @@ namespace UniSharperEditor.Data.Metadata
 
             if (!updateDatabaseFile)
             {
-                onProgress?.Invoke($"Creating Database File for Entity {entityName}... {index + 1}/{groupCount}", (float)(index + 1) / groupCount);
+                onProgress?.Invoke($"Creating Database File for Entity {tableName}...", (float)(index + 1) / groupCount);
                 yield break;
             }
 
@@ -977,7 +977,7 @@ namespace UniSharperEditor.Data.Metadata
                         if (percent != reportedPercent)
                         {
                             reportedPercent = percent;
-                            onProgress($"Writing Data into Database for Entity {entityName}... {i + 1}/{entityDataList.Count}", overallProgress);
+                            onProgress($"Writing Data into Database for Entity {tableName}...", overallProgress);
                         }
                     }
 
@@ -992,7 +992,7 @@ namespace UniSharperEditor.Data.Metadata
                 }
             }
 
-            onProgress?.Invoke($"Creating Database File for Entity {entityName}... {index + 1}/{groupCount}", (float)(index + 1) / groupCount);
+            onProgress?.Invoke($"Creating Database File for Entity {tableName}...", (float)(index + 1) / groupCount);
 
             // Copy metadata entity database file.
             CopyMetadataDatabaseFile(settings, dbFolderPath, dbLocalAddress, tableName);
