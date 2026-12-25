@@ -605,7 +605,7 @@ namespace UniSharperEditor.Data.Metadata
 
             foreach (var rawInfo in rawInfoList.Where(rowInfo => rowInfo.PropertyType.Equals(PropertyTypeNames.Enum)))
             {
-                var enumValues = (rawInfo.Parameters[2] as string[])?.ToList();
+                var enumValues = rawInfo.EnumValues?.ToList();
                 if (enumValues == null)
                     continue;
 
@@ -890,7 +890,7 @@ namespace UniSharperEditor.Data.Metadata
             foreach (var rawInfo in rawInfoList.Where(rowInfo => rowInfo.PropertyType.Equals(PropertyTypeNames.Enum)))
             {
                 var enumValuesString = new StringBuilder();
-                var enumValueList = rawInfo.Parameters[2] as string[];
+                var enumValueList = rawInfo.EnumValues;
                 if (enumValueList == null)
                     continue;
 
@@ -909,7 +909,7 @@ namespace UniSharperEditor.Data.Metadata
                     stringBuilder.Append(PlayerEnvironment.WindowsNewLine)
                         .Append(PlayerEnvironment.WindowsNewLine);
 
-                stringBuilder.AppendFormat(ScriptTemplate.ClassMemberFormatString.EnumDefinition, rawInfo.Comment, rawInfo.Parameters[1], enumValuesString);
+                stringBuilder.AppendFormat(ScriptTemplate.ClassMemberFormatString.EnumDefinition, rawInfo.Comment, rawInfo.EnumTypeName, enumValuesString);
             }
 
             if (stringBuilder.Length > 0)
@@ -929,7 +929,7 @@ namespace UniSharperEditor.Data.Metadata
                         .Append(PlayerEnvironment.WindowsNewLine);
 
                 var fieldType = rawInfo.PropertyType;
-                var fieldName = (rawInfo.Parameters[1] as string).ToCamelCase();
+                var fieldName = rawInfo.UnityPropertyName.ToCamelCase();
                 stringBuilder.AppendFormat(ScriptTemplate.ClassMemberFormatString.PrivateField, fieldType, fieldName);
             }
 
@@ -947,10 +947,9 @@ namespace UniSharperEditor.Data.Metadata
             {
                 var rawInfo = rawInfoList[i];
                 var propertyType = rawInfo.PropertyType;
-                var editor = PropertyStringEditorFactory.Instance.GetInstance(propertyType);
-                if (editor != null)
+                if (PropertyStringEditors.TryGetEditor(propertyType, out var editor))
                 {
-                    editor.Edit(stringBuilder, rawInfo);
+                    editor(stringBuilder, rawInfo);
                 }
                 else
                 {

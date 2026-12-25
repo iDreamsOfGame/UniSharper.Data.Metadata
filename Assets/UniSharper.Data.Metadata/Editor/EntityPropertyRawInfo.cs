@@ -47,6 +47,37 @@ namespace UniSharperEditor.Data.Metadata
         public object[] Parameters { get; }
 
         /// <summary>
+        /// The name of the public enum-typed property, only available when the property type is
+        /// <see cref="PropertyTypeNames.Enum"/>; otherwise <c>null</c>.
+        /// </summary>
+        public string EnumPropertyName => Parameters is { Length: > 0 } ? Parameters[0] as string : null;
+
+        /// <summary>
+        /// The enum type name of the property, only available when the property type is
+        /// <see cref="PropertyTypeNames.Enum"/>; otherwise <c>null</c>.
+        /// </summary>
+        public string EnumTypeName => Parameters is { Length: > 1 } ? Parameters[1] as string : null;
+
+        /// <summary>
+        /// The value property type name of the property (e.g. <c>float[]</c>), only available when
+        /// the property is a Unity type or a Unity type array; otherwise <c>null</c>.
+        /// </summary>
+        public string UnityValuePropertyTypeName => Parameters is { Length: > 0 } ? Parameters[0] as string : null;
+
+        /// <summary>
+        /// The name of the public Unity-typed property, only available when the property is a
+        /// Unity type or a Unity type array; otherwise <c>null</c>.
+        /// </summary>
+        public string UnityPropertyName => Parameters is { Length: > 1 } ? Parameters[1] as string : null;
+
+        /// <summary>
+        /// The number of constructor parameters of the Unity type, only available when the
+        /// property is a Unity type; otherwise <c>0</c>.
+        /// </summary>
+        public int UnityConstructorParameterCount
+            => Parameters is { Length: > 2 } && Parameters[2] is int count ? count : 0;
+
+        /// <summary>
         /// The enum value names of the property, only available when the property type is
         /// <see cref="PropertyTypeNames.Enum"/>; otherwise <c>null</c>.
         /// </summary>

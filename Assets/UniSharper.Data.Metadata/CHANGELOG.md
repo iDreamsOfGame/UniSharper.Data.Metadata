@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.7] - 2026-12-25
+
+### Changed
+
+- The entity script property generation has been redesigned from a caching factory with editor classes to a single static dispatcher: **PropertyStringEditors** maps property types to edit functions by structural rules (enum, Unity types and Unity type arrays), so a new Unity type is handled automatically once it is registered in **PropertyTypeNames**; the caching factory **PropertyStringEditorFactory** and its editor classes are removed.
+- The enum property name, the enum type name, the Unity value property type name, the Unity property name and the Unity type constructor parameter count are now read through typed `EntityPropertyRawInfo` accessors instead of magic parameter indexes.
+- The temporary string allocations during entity script generation are reduced by appending the constructor arguments and the array getter body directly into the string builders instead of building per-parameter interpolated strings.
+
+
+
 ## [3.8.6] - 2026-12-25
 
 ### Changed

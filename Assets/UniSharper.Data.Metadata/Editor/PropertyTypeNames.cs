@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace UniSharperEditor.Data.Metadata
 {
-    internal sealed class PropertyTypeNames
+    internal static class PropertyTypeNames
     {
         internal const string String = "string";
 
@@ -104,6 +104,19 @@ namespace UniSharperEditor.Data.Metadata
         internal static readonly string UnityColorArray = $"{UnityColor}[]";
 
         internal static readonly string UnityColor32Array = $"{UnityColor32}[]";
+
+        internal static bool IsUnityType(string typeString)
+            => typeString.Equals(UnityVector2)
+               || typeString.Equals(UnityVector2Int)
+               || typeString.Equals(UnityVector3)
+               || typeString.Equals(UnityVector3Int)
+               || typeString.Equals(UnityVector4)
+               || typeString.Equals(UnityRangeInt)
+               || typeString.Equals(UnityQuaternion)
+               || typeString.Equals(UnityRect)
+               || typeString.Equals(UnityRectInt)
+               || typeString.Equals(UnityColor)
+               || typeString.Equals(UnityColor32);
 
         internal static bool IsUnityTypeArray(string typeString)
             => typeString.Equals(UnityVector2Array)

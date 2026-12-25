@@ -25,7 +25,8 @@ namespace UniSharper.Data.Metadata.Samples
 		public enum EnumSampleEnum
 		{
 			None,
-			EnumSampleType1
+			EnumSampleType1,
+			EnumSampleType2
 		}
 
 
