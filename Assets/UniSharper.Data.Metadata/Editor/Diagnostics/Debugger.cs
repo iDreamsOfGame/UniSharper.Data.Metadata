@@ -8,7 +8,7 @@ namespace UniSharperEditor.Data.Metadata
     public static class Debugger
     {
         public static ILogger Logger { get; set; } = new UnityDebugLogger();
-        
+
         internal static void Log(object message) => Logger?.Log(message);
 
         internal static void LogWarning(object message) => Logger?.LogWarning(message);

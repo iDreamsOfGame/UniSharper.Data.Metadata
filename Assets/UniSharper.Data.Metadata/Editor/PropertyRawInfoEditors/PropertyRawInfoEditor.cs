@@ -7,11 +7,11 @@ namespace UniSharperEditor.Data.Metadata.PropertyRawInfoEditors
 {
     internal abstract class PropertyRawInfoEditor : IPropertyRawInfoEditor
     {
-        public abstract EntityPropertyRawInfo Edit(ExcelDataParseOptions options, 
-            DataTable dataTable, 
-            int column, 
-            string comment, 
-            string propertyType, 
+        public abstract EntityPropertyRawInfo Edit(ExcelDataParseOptions options,
+            DataTable dataTable,
+            int column,
+            string comment,
+            string propertyType,
             string propertyName);
     }
 }

@@ -25,7 +25,7 @@ namespace UniSharper.Data.Metadata
         /// The table primary key.
         /// </summary>
         public const string TablePrimaryKey = nameof(EntityName);
-        
+
         /// <summary>
         /// Initializes a new instance of the <see cref="MetadataEntityDBConfig"/> class.
         /// </summary>

@@ -8,7 +8,11 @@ namespace UniSharperEditor.Data.Metadata
     /// </summary>
     internal readonly struct EntityPropertyRawInfo
     {
-        public EntityPropertyRawInfo(int column, string comment, string propertyType, string propertyName, params object[] parameters)
+        public EntityPropertyRawInfo(int column,
+            string comment,
+            string propertyType,
+            string propertyName,
+            params object[] parameters)
         {
             Column = column;
             Comment = comment;
@@ -26,7 +30,7 @@ namespace UniSharperEditor.Data.Metadata
         /// The comment content of entity property.
         /// </summary>
         public string Comment { get; }
-        
+
         /// <summary>
         /// The type string of entity property.
         /// </summary>

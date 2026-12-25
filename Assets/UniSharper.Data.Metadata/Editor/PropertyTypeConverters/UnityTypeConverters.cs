@@ -13,7 +13,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y };
         }
     }
-    
+
     internal class UnityVector2IntTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -22,7 +22,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y };
         }
     }
-    
+
     internal class UnityVector3TypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -31,7 +31,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.z };
         }
     }
-    
+
     internal class UnityVector3IntTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -40,7 +40,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.z };
         }
     }
-    
+
     internal class UnityVector4TypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -49,7 +49,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.z, result.w };
         }
     }
-    
+
     internal class UnityRectTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -58,7 +58,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.width, result.height };
         }
     }
-    
+
     internal class UnityRectIntTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -67,7 +67,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.width, result.height };
         }
     }
-    
+
     internal class UnityRangeIntTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -76,7 +76,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.start, result.length };
         }
     }
-    
+
     internal class UnityQuaternionTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -85,7 +85,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.x, result.y, result.z, result.w };
         }
     }
-    
+
     internal class UnityColorTypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -94,7 +94,7 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             return new[] { result.r, result.g, result.b, result.a };
         }
     }
-    
+
     internal class UnityColor32TypeConverter : PropertyTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)

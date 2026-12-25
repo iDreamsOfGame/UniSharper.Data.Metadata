@@ -15,19 +15,19 @@ namespace UniSharperEditor.Data.Metadata
         /// </summary>
         /// <param name="message">The message to log.</param>
         void Log(object message);
-        
+
         /// <summary>
         /// Logs the specified message with warning level.
         /// </summary>
         /// <param name="message">The message to log.</param>
         void LogWarning(object message);
-        
+
         /// <summary>
         /// Logs the specified message with error level.
         /// </summary>
         /// <param name="message">The message to log.</param>
         void LogError(object message);
-        
+
         /// <summary>
         /// Logs the specified message with exception level.
         /// </summary>

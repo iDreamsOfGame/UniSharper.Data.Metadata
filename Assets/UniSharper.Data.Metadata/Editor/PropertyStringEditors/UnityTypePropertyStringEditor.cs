@@ -15,13 +15,13 @@ namespace UniSharperEditor.Data.Metadata.PropertyStringEditors
             var propertyType = rawInfo.PropertyType;
             var propertyName = rawInfo.Parameters[1] as string;
             var numberOfConstructorParameters = (int)rawInfo.Parameters[2];
-            
+
             // Add value property
             stringBuilder.AppendFormat(ScriptTemplate.ClassMemberFormatString.AutoImplementedProperty, rawInfo.Comment, valuePropertyTypeName, valuePropertyName);
-            
+
             stringBuilder.Append(PlayerEnvironment.WindowsNewLine)
                 .Append(PlayerEnvironment.WindowsNewLine);
-            
+
             // Add Unity type property
             var value = GenerateValueString(propertyType, valuePropertyName, numberOfConstructorParameters);
             stringBuilder.AppendFormat(ScriptTemplate.ClassMemberFormatString.ExpressionBodiedGetterProperty, rawInfo.Comment, propertyType, propertyName, value);

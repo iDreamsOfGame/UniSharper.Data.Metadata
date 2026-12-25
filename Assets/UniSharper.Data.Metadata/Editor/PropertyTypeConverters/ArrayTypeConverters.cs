@@ -15,16 +15,17 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             var array = base.Parse(arrayElementSeparator, value) as string[];
             if (array == null || array.Length == 0)
                 return Array.Empty<T>();
-            
+
             var result = new T[array.Length];
             for (var i = 0; i < result.Length; i++)
             {
                 result[i] = ParseNumber<T>(array[i]);
             }
+
             return result;
         }
     }
-    
+
     internal class BooleanArrayTypeConverter : ArrayTypeConverter
     {
         public override object Parse(char arrayElementSeparator, string value, params object[] parameters)
@@ -38,13 +39,14 @@ namespace UniSharperEditor.Data.Metadata.PropertyTypeConverters
             {
                 result[i] = ParseBoolean(array[i]);
             }
+
             return result;
         }
     }
-    
+
     internal class ArrayTypeConverter : PropertyTypeConverter
     {
-        public override object Parse(char arrayElementSeparator, string value, params object[] parameters) => 
+        public override object Parse(char arrayElementSeparator, string value, params object[] parameters) =>
             string.IsNullOrEmpty(value) ? Array.Empty<string>() : value.Split(new char[] { arrayElementSeparator }, StringSplitOptions.RemoveEmptyEntries);
     }
 }

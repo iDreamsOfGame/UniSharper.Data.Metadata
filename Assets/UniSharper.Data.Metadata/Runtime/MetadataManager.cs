@@ -172,7 +172,7 @@ namespace UniSharper.Data.Metadata
         {
             if (keys == null || keys.Length == 0)
                 return Array.Empty<T>();
-            
+
             var tableName = GetRealTableName<T>();
             var result = new List<T>();
             CreateDataDBAdapterForEntity<T>(context =>
@@ -211,7 +211,7 @@ namespace UniSharper.Data.Metadata
         {
             if (string.IsNullOrEmpty(key))
                 return Array.Empty<T>();
-            
+
             var tableName = GetRealTableName<T>();
             List<T> results = null;
             CreateDataDBAdapterForEntity<T>(context => results = context?.Find<T>(tableName, key, value));
@@ -232,7 +232,7 @@ namespace UniSharper.Data.Metadata
 
             if (values == null || values.Length == 0)
                 return Array.Empty<T>();
-            
+
             var tableName = GetRealTableName<T>();
             var results = new List<T>();
             CreateDataDBAdapterForEntity<T>(context =>

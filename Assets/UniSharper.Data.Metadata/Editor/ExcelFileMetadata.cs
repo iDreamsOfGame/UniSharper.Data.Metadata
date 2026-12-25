@@ -2,6 +2,7 @@
 // See LICENSE in the project root for license information.
 
 using System;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Xml;
@@ -41,7 +42,7 @@ namespace UniSharperEditor.Data.Metadata
                 if (modifiedTime != null)
                     return modifiedTime.Value.ToUnixTimestamp();
             }
-            
+
             return fileInfo.LastWriteTimeUtc.ToUnixTimestamp();
         }
 
@@ -53,37 +54,38 @@ namespace UniSharperEditor.Data.Metadata
             try
             {
                 const string targetEntryName = "docProps/core.xml";
-                
+
                 using var zip = ZipFile.OpenRead(filePath);
                 var entry = zip.GetEntry(targetEntryName);
-                if (entry == null) 
+                if (entry == null)
                     return null;
 
                 using var stream = entry.Open();
-                using var reader = XmlReader.Create(stream, new XmlReaderSettings 
-                { 
-                    IgnoreWhitespace = true, 
-                    IgnoreComments = true 
-                });
-                
+                using var reader = XmlReader.Create(stream,
+                    new XmlReaderSettings
+                    {
+                        IgnoreWhitespace = true,
+                        IgnoreComments = true
+                    });
+
                 const string dcTermsNs = "http://purl.org/dc/terms/";
                 const string modifiedName = "modified";
 
                 var dcTermsNsSpan = dcTermsNs.AsSpan();
                 while (reader.Read())
                 {
-                    if (reader.NodeType == XmlNodeType.Element 
-                        && reader.LocalName.AsSpan().SequenceEqual(modifiedName.AsSpan()) 
+                    if (reader.NodeType == XmlNodeType.Element
+                        && reader.LocalName.AsSpan().SequenceEqual(modifiedName.AsSpan())
                         && reader.NamespaceURI.AsSpan().SequenceEqual(dcTermsNsSpan))
                     {
                         var value = reader.ReadElementContentAsString();
-                    
+
                         if (!string.IsNullOrEmpty(value))
                         {
-                            if (DateTime.TryParse(value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dt))
+                            if (DateTime.TryParse(value, null, DateTimeStyles.RoundtripKind, out var dt))
                                 return dt.ToUniversalTime();
                         }
-                        
+
                         break;
                     }
                 }
@@ -92,7 +94,7 @@ namespace UniSharperEditor.Data.Metadata
             {
                 return null;
             }
-        
+
             return null;
         }
     }

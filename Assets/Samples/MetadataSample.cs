@@ -17,17 +17,17 @@ namespace UniSharper.Data.Metadata.Samples
 
         [SerializeField]
         private MetadataEntityPropertyItem propertyItemTemplate;
-        
+
         private static MetadataManager MetadataManager => MetadataManager.Instance;
 
         private void Awake()
         {
             propertyItemTemplate.Visible = false;
-            
+
             var binAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(PlayerPath.GetAssetPath($"Metadata/Data/MetadataEntityDBConfig{FileExtensions.DatabaseFile}{FileExtensions.UnityBinaryAssetFile}"));
             MetadataManager.CompressionProvider = new LZ4CompressionProvider();
             MetadataManager.Initialize(binAsset.bytes);
-            
+
             // Load DB data of Metadata
             LoadMetadataAsset<PlayerMetadata>();
             LoadMetadataAsset<GenericTypeSampleMetadata>();
@@ -44,7 +44,7 @@ namespace UniSharper.Data.Metadata.Samples
             AddPlayerMetadataItems();
             AddLongFilenameDataImportTestMetadataItems();
         }
-        
+
         private void OnDestroy()
         {
             MetadataManager.Dispose();
@@ -59,7 +59,7 @@ namespace UniSharper.Data.Metadata.Samples
         private void AddGenericTypeSampleMetadataItems(long key)
         {
             AddTitleItem($"Generic Type, Id={key}");
-            
+
             var metadata = MetadataManager.GetEntity<GenericTypeSampleMetadata>(key);
 
             var stopwatch = new Stopwatch();
@@ -79,7 +79,7 @@ namespace UniSharper.Data.Metadata.Samples
             count = MetadataManager.CountByQuery<PlayerMetadata>("Id == ? & Name == ?", 17L, "Martyn");
             stopwatch.Stop();
             Debug.Log($"<color=#FF00FF>count={count}, time cost: {stopwatch.ElapsedMilliseconds} ms</color>");
-            
+
             var query = new Dictionary<string, object>
             {
                 { "Id", 16L },
@@ -105,7 +105,7 @@ namespace UniSharper.Data.Metadata.Samples
             AddPropertyItem(nameof(metadata.DoubleSample), metadata.DoubleSample);
             AddPropertyItem(nameof(metadata.DecimalSample), metadata.DecimalSample);
             AddPropertyItem(nameof(metadata.EnumSample), metadata.EnumSample);
-            
+
             // Array
             AddPropertyItem(nameof(metadata.StringArraySample), ToString(metadata.StringArraySample));
             AddPropertyItem(nameof(metadata.BooleanArraySample), ToString(metadata.BooleanArraySample));
@@ -125,9 +125,9 @@ namespace UniSharper.Data.Metadata.Samples
         private void AddPlayerMetadataItems()
         {
             AddTitleItem("Player, Id=1");
-            
+
             var metadata = MetadataManager.GetEntity<PlayerMetadata>(1L);
-            
+
             AddPropertyItem(nameof(metadata.Name), metadata.Name);
             AddPropertyItem(nameof(metadata.Age), metadata.Age);
             AddPropertyItem(nameof(metadata.Badge), metadata.Badge);
@@ -137,9 +137,9 @@ namespace UniSharper.Data.Metadata.Samples
         private void AddUnityTypeSampleMetadataItems(long key)
         {
             AddTitleItem($"Unity Type, Id={key}");
-            
+
             var metadata = MetadataManager.GetEntity<UnityTypeSampleMetadata>(key);
-            
+
             AddPropertyItem(nameof(metadata.Vector2Sample), metadata.Vector2Sample);
             AddPropertyItem(nameof(metadata.Vector2IntSample), metadata.Vector2IntSample);
             AddPropertyItem(nameof(metadata.Vector3Sample), metadata.Vector3Sample);
@@ -169,11 +169,11 @@ namespace UniSharper.Data.Metadata.Samples
         private void AddLongFilenameDataImportTestMetadataItems()
         {
             AddTitleItem("Long Filename Data");
-            
+
             var metadata = MetadataManager.GetEntity<LongFilenameDataImportTestMetadata>("Key1");
             if (metadata == null)
                 return;
-            
+
             AddPropertyItem(nameof(metadata.Vector2Sample), metadata.Vector2Sample);
             AddPropertyItem(nameof(metadata.Vector2IntSample), metadata.Vector2IntSample);
             AddPropertyItem(nameof(metadata.Vector3Sample), metadata.Vector3Sample);
@@ -185,7 +185,7 @@ namespace UniSharper.Data.Metadata.Samples
             AddPropertyItem(nameof(metadata.RectIntSample), metadata.RectIntSample);
             AddPropertyItem(nameof(metadata.ColorSample), metadata.ColorSample);
             AddPropertyItem(nameof(metadata.Color32Sample), metadata.Color32Sample);
-            
+
             // Array
             AddPropertyItem(nameof(metadata.Vector2ArraySample), ToString(metadata.Vector2ArraySample));
             AddPropertyItem(nameof(metadata.Vector2IntArraySample), ToString(metadata.Vector2IntArraySample));
@@ -205,7 +205,7 @@ namespace UniSharper.Data.Metadata.Samples
             var instance = Instantiate(propertyItemTemplate, content);
             if (!instance)
                 return;
-            
+
             instance.LabelText = title;
             instance.Bold = true;
             instance.Visible = true;
@@ -215,7 +215,7 @@ namespace UniSharper.Data.Metadata.Samples
         {
             if (!propertyItemTemplate)
                 return;
-            
+
             var instance = Instantiate(propertyItemTemplate, content);
             if (!instance)
                 return;
@@ -231,12 +231,13 @@ namespace UniSharper.Data.Metadata.Samples
             {
                 if (stringBuilder.Length > 0)
                     stringBuilder.Append("|");
-                
+
                 stringBuilder.Append($"({item.start}, {item.length})");
             }
+
             return stringBuilder.ToString();
         }
-        
+
         private static string ToString<T>(IEnumerable<T> array)
         {
             var values = array.Select(item => item.ToString()).ToList();

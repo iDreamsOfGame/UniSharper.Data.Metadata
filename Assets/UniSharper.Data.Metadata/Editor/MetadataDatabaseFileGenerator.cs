@@ -155,7 +155,7 @@ namespace UniSharperEditor.Data.Metadata
         {
             cryptoProvider ??= new AesCbcCryptoProvider();
             compressionProvider ??= new DeflateCompressionProvider();
-            
+
             var result = false;
             var hasError = false;
             ResetTempFolder();
@@ -274,7 +274,14 @@ namespace UniSharperEditor.Data.Metadata
             IDatabaseCryptoProvider cryptoProvider,
             IDatabaseCompressionProvider compressionProvider)
         {
-            SaveDatabaseFile(saveFolderPath, $"{nameof(MetadataEntityDBConfig)}{DatabaseFileExtension}", MetadataEntityDBConfig.DatabaseLocalAddress, nameof(MetadataEntityDBConfig), shouldEncryptDatabase, shouldCompressDatabase, cryptoProvider, compressionProvider);
+            SaveDatabaseFile(saveFolderPath,
+                $"{nameof(MetadataEntityDBConfig)}{DatabaseFileExtension}",
+                MetadataEntityDBConfig.DatabaseLocalAddress,
+                nameof(MetadataEntityDBConfig),
+                shouldEncryptDatabase,
+                shouldCompressDatabase,
+                cryptoProvider,
+                compressionProvider);
         }
 
         private static void SaveDatabaseFile(string saveFolderPath,
@@ -328,7 +335,7 @@ namespace UniSharperEditor.Data.Metadata
 
             return ((MemoryStream)writer.BaseStream).ToArray();
         }
-        
+
         private static void LogInfo(string message) => Console.WriteLine($"[INFO] {message}");
 
         private static void LogError(string message) => Console.WriteLine($"[ERROR] {message}");

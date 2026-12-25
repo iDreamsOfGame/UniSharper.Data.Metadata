@@ -14,7 +14,7 @@ namespace UniSharper.Data.Metadata.Providers
     public class AesCbcCryptoProvider : IDatabaseCryptoProvider
     {
         private const int IvDataLength = 16;
-        
+
         public int EncryptionKeyLength => 32;
 
         public byte[] Encrypt(byte[] data, byte[] key)
@@ -35,7 +35,7 @@ namespace UniSharper.Data.Metadata.Providers
             var cipherData = ReadBytesFromMemory(data, IvDataLength, data.Length - IvDataLength);
             return AesCryptoUtility.Decrypt(cipherData, key, iv);
         }
-        
+
         private static byte[] CreateDeterministicIv(byte[] key) => Md5CryptoUtility.ComputeHash(key);
 
         private static void WriteBytes(byte[] destination, int destinationOffset, byte[] source)

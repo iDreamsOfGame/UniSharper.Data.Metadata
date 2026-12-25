@@ -7,7 +7,7 @@ namespace UniSharper.Data.Metadata.Samples
     {
         [SerializeField]
         private RectTransform cachedRectTransform;
-        
+
         [SerializeField]
         private Text label;
 

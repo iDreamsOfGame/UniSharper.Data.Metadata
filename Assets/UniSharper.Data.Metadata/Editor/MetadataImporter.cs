@@ -2,9 +2,11 @@
 // See LICENSE in the project root for license information.
 
 using System;
+using System.Collections;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Compilation;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace UniSharperEditor.Data.Metadata
@@ -24,6 +26,8 @@ namespace UniSharperEditor.Data.Metadata
         private readonly EditorWindow window;
 
         private bool isBuilding;
+
+        private IEnumerator buildSteps;
 
         private string statusMessage;
 
@@ -128,55 +132,78 @@ namespace UniSharperEditor.Data.Metadata
 
             UniEditorUtility.ClearConsole();
             BeginBuild("Preparing to build metadata assets...");
+            buildSteps = BuildSteps(isCleanBuild);
+            EditorApplication.update += ExecuteBuildStep;
+        }
 
+        private IEnumerator BuildSteps(bool isCleanBuild)
+        {
+            MetadataEntityScriptsGenerationResult scriptsResult = default;
+            var scriptSteps = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild, ReportProgress, result => scriptsResult = result);
+            while (scriptSteps.MoveNext())
+                yield return null;
+
+            switch (scriptsResult)
+            {
+                case MetadataEntityScriptsGenerationResult.NothingChanged:
+                    SetStatus("Nothing changed in Excel workbook files.", MessageType.Warning);
+                    yield break;
+
+                case MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath:
+                    SetStatus("'Excel Workbook Files Folder Path' is not valid path!", MessageType.Error);
+                    yield break;
+
+                case MetadataEntityScriptsGenerationResult.Failed:
+                    SetStatus("Failed to generate metadata entity scripts!", MessageType.Error);
+                    yield break;
+            }
+
+            // Database files are generated from dynamically created entity types, so they do not
+            // need to wait for the generated entity scripts to be compiled.
+            var databaseSucceeded = false;
+            var databaseSteps = MetadataAssetUtility.CreateMetadataDatabaseFiles(ReportProgress, result => databaseSucceeded = result);
+            while (databaseSteps.MoveNext())
+                yield return null;
+
+            if (!databaseSucceeded)
+            {
+                SetStatus("Failed to create metadata database files!", MessageType.Error);
+                yield break;
+            }
+
+            MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
+            SetStatus("Build success!", MessageType.Info);
+
+            if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated
+                || scriptsResult == MetadataEntityScriptsGenerationResult.RedundantFilesRemoved)
+            {
+                if (isCleanBuild)
+                    CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
+                else
+                    CompilationPipeline.RequestScriptCompilation();
+            }
+        }
+
+        private void ExecuteBuildStep()
+        {
             try
             {
-                var scriptsResult = MetadataAssetUtility.GenerateMetadataEntityScripts(isCleanBuild, ReportProgress);
-                switch (scriptsResult)
-                {
-                    case MetadataEntityScriptsGenerationResult.NothingChanged:
-                        SetStatus("Nothing changed in Excel workbook files.", MessageType.Warning);
-                        return;
-
-                    case MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath:
-                        SetStatus("'Excel Workbook Files Folder Path' is not valid path!", MessageType.Error);
-                        return;
-
-                    case MetadataEntityScriptsGenerationResult.Failed:
-                        SetStatus("Failed to generate metadata entity scripts!", MessageType.Error);
-                        return;
-                }
-
-                // Database files are generated from dynamically created entity types, so they do not
-                // need to wait for the generated entity scripts to be compiled.
-                var databaseResult = MetadataAssetUtility.CreateMetadataDatabaseFiles(ReportProgress);
-                if (!databaseResult)
-                {
-                    SetStatus("Failed to create metadata database files!", MessageType.Error);
-                    return;
-                }
-
-                MetadataAssetUtility.SaveExcelWorkbookFilesSnapshot();
-                SetStatus("Build success!", MessageType.Info);
-
-                if (scriptsResult == MetadataEntityScriptsGenerationResult.Generated
-                    || scriptsResult == MetadataEntityScriptsGenerationResult.RedundantFilesRemoved)
-                {
-                    if (isCleanBuild)
-                        CompilationPipeline.RequestScriptCompilation(RequestScriptCompilationOptions.CleanBuildCache);
-                    else
-                        CompilationPipeline.RequestScriptCompilation();
-                }
+                if (buildSteps == null || !buildSteps.MoveNext())
+                    FinishBuild();
             }
             catch (Exception e)
             {
                 Debugger.LogException(e);
                 SetStatus($"Failed to build metadata assets: {e.Message}", MessageType.Error);
+                FinishBuild();
             }
-            finally
-            {
-                EndBuild();
-            }
+        }
+
+        private void FinishBuild()
+        {
+            buildSteps = null;
+            EditorApplication.update -= ExecuteBuildStep;
+            EndBuild();
         }
 
         private void RebuildAssets()
@@ -224,7 +251,7 @@ namespace UniSharperEditor.Data.Metadata
             if (window)
                 window.Repaint();
 
-            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            InternalEditorUtility.RepaintAllViews();
         }
 
         internal void DrawEditorGUI()
@@ -239,7 +266,7 @@ namespace UniSharperEditor.Data.Metadata
                 EditorGUILayout.BeginVertical();
                 {
                     var settingsSerializedObject = new SerializedObject(settings);
-                    
+
                     // Import Settings
                     DrawImportSettingsFields();
 
@@ -247,7 +274,7 @@ namespace UniSharperEditor.Data.Metadata
 
                     // Other Settings
                     DrawOtherSettingsFields(settingsSerializedObject);
-                    
+
                     var isDirty = settingsSerializedObject.ApplyModifiedProperties();
                     if (isDirty)
                         settings.Save();
@@ -399,7 +426,7 @@ namespace UniSharperEditor.Data.Metadata
                 }
             }
             EditorGUILayout.EndToggleGroup();
-            
+
             // Compress database or not.
             label = new GUIContent("Compress Database", "Compress Database or not.");
             settings.ShouldCompressDatabase = EditorGUILayout.BeginToggleGroup(label, settings.ShouldCompressDatabase);
@@ -446,12 +473,13 @@ namespace UniSharperEditor.Data.Metadata
             EditorGUILayout.BeginVertical(StatusAreaStyle, GUILayout.MinHeight(StatusAreaMinHeight));
             {
                 EditorGUILayout.LabelField("Operation Status", StatusTitleStyle);
-                
+
                 EditorGUILayout.Space(2);
 
                 if (isBuilding)
                 {
                     var message = string.IsNullOrEmpty(progressMessage) ? "Processing..." : progressMessage;
+                    EditorGUILayout.Space(6);
                     EditorGUILayout.LabelField(message, EditorStyles.wordWrappedLabel);
                     var progressRect = GUILayoutUtility.GetRect(18f, 18f, GUILayout.ExpandWidth(true));
                     EditorGUI.ProgressBar(progressRect, progressValue, $"{Mathf.RoundToInt(progressValue * 100f)}%");

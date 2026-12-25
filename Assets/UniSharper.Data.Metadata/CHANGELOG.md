@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [3.8.3] - 2026-12-25
+
+### Changed
+
+- The inline progress display now also reports progress while writing entity data into the database files, showing the writing row count per entity instead of staying static; progress is throttled to update only when the overall percentage changes to avoid unnecessary window repaints.
+
+
+
 ## [3.8.1] - 2026-12-24
 
 ### Fixed

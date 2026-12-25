@@ -2,8 +2,10 @@
 // See LICENSE in the project root for license information.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Data;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -25,6 +27,12 @@ namespace UniSharperEditor.Data.Metadata
     internal static class MetadataAssetUtility
     {
         /// <summary>
+        /// The time slice in milliseconds of each frame when building metadata assets, so the
+        /// editor window can repaint the progress display between slices.
+        /// </summary>
+        private const int FrameSliceMilliseconds = 40;
+
+        /// <summary>
         /// The generation result of a single metadata entity script.
         /// </summary>
         private enum EntityScriptGenerationResult
@@ -44,7 +52,7 @@ namespace UniSharperEditor.Data.Metadata
             /// </summary>
             Failed
         }
-        
+
         private const string UnityPackageName = "io.github.idreamsofgame.unisharper.data.metadata";
 
         private const string DatabaseAssetFileExtension = FileExtensions.DatabaseFile + FileExtensions.UnityBinaryAssetFile;
@@ -93,7 +101,12 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
-        internal static bool CreateMetadataDatabaseFiles(Action<string, float> onProgress = null)
+        /// <summary>
+        /// Creates metadata database files step by step, yielding the frame after each metadata
+        /// entity so the editor window can repaint the progress display. The result is reported
+        /// through <paramref name="onCompleted"/> when all steps are done.
+        /// </summary>
+        internal static IEnumerator CreateMetadataDatabaseFiles(Action<string, float> onProgress, Action<bool> onCompleted)
         {
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateMetadataPersistentStoreFolder(settings);
@@ -101,7 +114,10 @@ namespace UniSharperEditor.Data.Metadata
 
             var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
             if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
-                return false;
+            {
+                onCompleted?.Invoke(false);
+                yield break;
+            }
 
             FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
 
@@ -113,7 +129,8 @@ namespace UniSharperEditor.Data.Metadata
             if (groups.Count == 0)
             {
                 AssetDatabase.Refresh();
-                return true;
+                onCompleted?.Invoke(true);
+                yield break;
             }
 
             var result = false;
@@ -121,7 +138,7 @@ namespace UniSharperEditor.Data.Metadata
             foreach (var group in groups)
             {
                 var info = $"Creating Database File for Entity {group.EntityName}... {group.Index + 1}/{groups.Count}";
-                var progress = (float)(group.Index + 1) / groups.Count;
+                var progress = (float)group.Index / groups.Count;
                 onProgress?.Invoke(info, progress);
 
                 var options = settings.CreateExcelDataParseOptions();
@@ -129,8 +146,15 @@ namespace UniSharperEditor.Data.Metadata
                 var entityType = MetadataEntityTypeFactory.CreateEntityType(moduleBuilder, group.EntityName, rawInfoList);
                 var entityDataList = CreateEntityDataList(options, group.Tables, entityType, rawInfoList, group.StructureFileName);
                 var updateDatabaseFile = IsGroupDirty(group, addedExcelFiles, updatedExcelFiles, deletedExcelFiles);
-                InsertEntityData(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile);
+
+                var insertSteps = InsertEntityDataSteps(settings, dbFolderPath, group.EntityName, rawInfoList, entityDataList, group.Index, entityType, updateDatabaseFile, onProgress, groups.Count);
+                while (insertSteps.MoveNext())
+                    yield return null;
+
                 result = true;
+
+                // Yield the frame so the editor window can repaint the progress display.
+                yield return null;
             }
 
             // Copy MetadataEntityDBConfig database file.
@@ -139,17 +163,25 @@ namespace UniSharperEditor.Data.Metadata
                 CopyMetadataDatabaseFile(settings, dbFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
             }
 
-            return result;
+            onCompleted?.Invoke(result);
         }
 
-        internal static MetadataEntityScriptsGenerationResult GenerateMetadataEntityScripts(bool isCleanBuild = true, Action<string, float> onProgress = null)
+        /// <summary>
+        /// Generates metadata entity scripts step by step, yielding the frame after each metadata
+        /// entity so the editor window can repaint the progress display. The generation result is
+        /// reported through <paramref name="onCompleted"/> when all steps are done.
+        /// </summary>
+        internal static IEnumerator GenerateMetadataEntityScripts(bool isCleanBuild, Action<string, float> onProgress, Action<MetadataEntityScriptsGenerationResult> onCompleted)
         {
             var settings = MetadataAssetSettings.Load(true);
             MetadataAssetSettings.CreateEntityScriptsStoreFolder(settings);
 
             var excelFilesFolderPath = MetadataAssetSettings.ExcelWorkbookFilesFolderPath;
             if (string.IsNullOrEmpty(excelFilesFolderPath) || !Directory.Exists(excelFilesFolderPath))
-                return MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath;
+            {
+                onCompleted?.Invoke(MetadataEntityScriptsGenerationResult.InvalidExcelWorkbookFilesFolderPath);
+                yield break;
+            }
 
             FindChangedExcelWorkbookFiles(settings, out var addedExcelFiles, out var updatedExcelFiles, out var deletedExcelFiles);
 
@@ -174,6 +206,7 @@ namespace UniSharperEditor.Data.Metadata
                 var info = $"Generating Metadata Entity Script: {group.EntityName}{FileExtensions.CSharpScriptFile}... {group.Index + 1}/{groups.Count}";
                 var progress = (float)(group.Index + 1) / groups.Count;
                 onProgress?.Invoke(info, progress);
+
                 var rawInfoList = CreateMetadataEntityRawInfoList(settings.CreateExcelDataParseOptions(), group.StructureFileName, group.Tables);
                 var generationResult = GenerateMetadataEntityScript(settings, group.EntityName, rawInfoList);
                 if (generationResult == EntityScriptGenerationResult.Generated)
@@ -186,9 +219,12 @@ namespace UniSharperEditor.Data.Metadata
                     result = MetadataEntityScriptsGenerationResult.Failed;
                     break;
                 }
+
+                // Yield the frame so the editor window can repaint the progress display.
+                yield return null;
             }
 
-            return result;
+            onCompleted?.Invoke(result);
         }
 
         internal static void SaveExcelWorkbookFilesSnapshot()
@@ -214,9 +250,9 @@ namespace UniSharperEditor.Data.Metadata
             ExcelFilesSnapshot.Delete();
         }
 
-        private static void FindChangedExcelWorkbookFiles(MetadataAssetSettings settings, 
-            out List<string> addedExcelFiles, 
-            out List<string> updatedExcelFiles, 
+        private static void FindChangedExcelWorkbookFiles(MetadataAssetSettings settings,
+            out List<string> addedExcelFiles,
+            out List<string> updatedExcelFiles,
             out List<string> deletedExcelFiles)
         {
             addedExcelFiles = new List<string>();
@@ -397,7 +433,10 @@ namespace UniSharperEditor.Data.Metadata
             return map;
         }
 
-        private static int FindColumnByPropertyName(ExcelDataParseOptions options, DataTable firstTable, DataTable table, int firstTableColumn)
+        private static int FindColumnByPropertyName(ExcelDataParseOptions options,
+            DataTable firstTable,
+            DataTable table,
+            int firstTableColumn)
         {
             var nameRowIndex = options.EntityPropertyNameRowIndex;
             if (firstTable.Rows.Count <= nameRowIndex || table.Rows.Count <= nameRowIndex)
@@ -433,17 +472,15 @@ namespace UniSharperEditor.Data.Metadata
 
                 if (string.IsNullOrEmpty(propertyName))
                 {
-                    var message = $"Invalid property name at column index {column}, column data will be ignored!";
-                    Debugger.Log(message);
+                    var worksheetDisplayName = GetWorksheetDisplayName(table, 0);
+                    Debugger.LogWarning($"Invalid property name at column index {column}, column data will be ignored in worksheet '{worksheetDisplayName}' of Excel file '{fileName}'!");
                     continue;
                 }
 
                 if (string.IsNullOrEmpty(propertyType))
                 {
-                    Debugger.Log(string.IsNullOrEmpty(propertyName)
-                        ? $"Invalid property type at column index {column}, column data will be ignored in file '{fileName}'!"
-                        : $"Invalid property type with name '{propertyName}' at column index {column}, column data will be ignored in file '{fileName}'!");
-
+                    var worksheetDisplayName = GetWorksheetDisplayName(table, 0);
+                    Debugger.LogWarning($"Invalid property type with name '{propertyName}' at column index {column}, column data will be ignored in worksheet '{worksheetDisplayName}' of Excel file '{fileName}'!");
                     continue;
                 }
 
@@ -553,7 +590,7 @@ namespace UniSharperEditor.Data.Metadata
             var key = new byte[keyLength];
             for (var i = 0; i < keyLength; i++)
                 key[i] = hash[i % hash.Length];
-            
+
             return key;
         }
 
@@ -650,7 +687,10 @@ namespace UniSharperEditor.Data.Metadata
             return true;
         }
 
-        private static bool IsGroupDirty(ExcelFileGroup group, List<string> addedExcelFiles, List<string> updatedExcelFiles, List<string> deletedExcelFiles)
+        private static bool IsGroupDirty(ExcelFileGroup group,
+            List<string> addedExcelFiles,
+            List<string> updatedExcelFiles,
+            List<string> deletedExcelFiles)
         {
             if (group.FileNames.Any(fileName => addedExcelFiles.Contains(fileName) || updatedExcelFiles.Contains(fileName)))
                 return true;
@@ -883,42 +923,76 @@ namespace UniSharperEditor.Data.Metadata
             }
         }
 
-        private static void InsertEntityData(MetadataAssetSettings settings,
+        private static IEnumerator InsertEntityDataSteps(MetadataAssetSettings settings,
             string dbFolderPath,
             string tableName,
             IList<EntityPropertyRawInfo> rowInfos,
             IList<MetadataEntity> entityDataList,
             int index,
             Type entityType,
-            bool updateDatabaseFile = true)
+            bool updateDatabaseFile = true,
+            Action<string, float> onProgress = null,
+            int groupCount = 1)
         {
+            var tablePrimaryKey = rowInfos[0].PropertyName;
+            var entityName = MetadataManager.GetRealTableName(tableName);
             var dbLocalAddress = index + 2L;
             const string dbName = nameof(MetadataEntityDBConfig);
 
             using var dbAdapter = new IBoxDBAdapter(TempFolderPath, MetadataEntityDBConfig.DatabaseLocalAddress);
             dbAdapter.EnsureTable<MetadataEntityDBConfig>(dbName, MetadataEntityDBConfig.TablePrimaryKey);
             dbAdapter.Open();
-            var tablePrimaryKey = rowInfos[0].PropertyName;
-            var entityName = MetadataManager.GetRealTableName(tableName);
             var success = dbAdapter.Insert(new MetadataEntityDBConfig(entityName, tablePrimaryKey));
             if (!success)
-                return;
+                yield break;
 
             if (!updateDatabaseFile)
-                return;
-
-            using var dataDBAdapter = new IBoxDBAdapter(TempFolderPath, dbLocalAddress);
-            EnsureTableMethod.MakeGenericMethod(entityType).Invoke(dataDBAdapter, new object[] { entityName, tablePrimaryKey });
-            dataDBAdapter.Open();
-
-            var insertMethod = InsertMethod.MakeGenericMethod(entityType);
-            foreach (var data in entityDataList)
             {
-                var result = (bool)insertMethod.Invoke(dataDBAdapter, new[] { entityName, (object)data });
-
-                if (!result)
-                    Debugger.LogWarning($"Can not write metadata ({data}) into database file: {tableName}!");
+                onProgress?.Invoke($"Creating Database File for Entity {entityName}... {index + 1}/{groupCount}", (float)(index + 1) / groupCount);
+                yield break;
             }
+
+            using (var dataDBAdapter = new IBoxDBAdapter(TempFolderPath, dbLocalAddress))
+            {
+                EnsureTableMethod.MakeGenericMethod(entityType).Invoke(dataDBAdapter, new object[] { entityName, tablePrimaryKey });
+                dataDBAdapter.Open();
+
+                var insertMethod = InsertMethod.MakeGenericMethod(entityType);
+                var reportedPercent = -1;
+                var stopwatch = Stopwatch.StartNew();
+                for (var i = 0; i < entityDataList.Count; i++)
+                {
+                    var data = entityDataList[i];
+                    var result = (bool)insertMethod.Invoke(dataDBAdapter, new[] { entityName, (object)data });
+
+                    if (!result)
+                        Debugger.LogWarning($"Can not write metadata ({data}) into database file: {tableName}!");
+
+                    // Report progress only when the overall percentage changes to avoid
+                    // repainting the window for every single row.
+                    if (onProgress != null)
+                    {
+                        var overallProgress = (index + (i + 1) / (float)entityDataList.Count) / groupCount;
+                        var percent = (int)(overallProgress * 100f);
+                        if (percent != reportedPercent)
+                        {
+                            reportedPercent = percent;
+                            onProgress($"Writing Data into Database for Entity {entityName}... {i + 1}/{entityDataList.Count}", overallProgress);
+                        }
+                    }
+
+                    // Yield the frame when the time slice runs out so the editor window
+                    // can repaint the progress display.
+                    if (stopwatch.ElapsedMilliseconds >= FrameSliceMilliseconds)
+                    {
+                        stopwatch.Reset();
+                        yield return null;
+                        stopwatch.Start();
+                    }
+                }
+            }
+
+            onProgress?.Invoke($"Creating Database File for Entity {entityName}... {index + 1}/{groupCount}", (float)(index + 1) / groupCount);
 
             // Copy metadata entity database file.
             CopyMetadataDatabaseFile(settings, dbFolderPath, dbLocalAddress, tableName);
